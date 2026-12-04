@@ -29,9 +29,18 @@ TOOLS = [
             "type": "object",
             "required": ["taskId", "result"],
             "properties": {
-                "taskId": {"type": "string"},
+                "taskId": {"type": "string", "pattern": "^req-[0-9a-f]{24}$"},
                 "result": {"type": "object"},
-                "agentMeta": {"type": "object"},
+                "agentMeta": {
+                    "type": "object",
+                    "properties": {
+                        "agentId": {"type": "string"},
+                        "modelLabel": {"type": "string"},
+                        "clientVersion": {"type": "string"},
+                        "reportedUsage": {"type": "object"},
+                    },
+                    "additionalProperties": False,
+                },
             },
             "additionalProperties": False,
         },
@@ -42,7 +51,9 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "required": ["taskId"],
-            "properties": {"taskId": {"type": "string"}},
+            "properties": {
+                "taskId": {"type": "string", "pattern": "^req-[0-9a-f]{24}$"},
+            },
             "additionalProperties": False,
         },
     },
@@ -53,7 +64,7 @@ TOOLS = [
             "type": "object",
             "required": ["taskId", "result"],
             "properties": {
-                "taskId": {"type": "string"},
+                "taskId": {"type": "string", "pattern": "^req-[0-9a-f]{24}$"},
                 "result": {"type": "object"},
             },
             "additionalProperties": False,
