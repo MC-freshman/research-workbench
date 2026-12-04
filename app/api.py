@@ -191,6 +191,7 @@ class Api:
                     except PreregError as exc:
                         raise HttpError(409, "CONFLICT", exc.message) from exc
                 self._validate(entity_type, payload)
+                self._validate_references(project_id, entity_type, payload)
                 record = self.store.create_entity(project_id, entity_type, payload)
                 if entity_type == "experiment":
                     self.store.audit_event(project_id, "experiment.preregister", {
@@ -229,6 +230,7 @@ class Api:
                         payload = dict(payload)
                         payload["design"] = dict(design, prereg=stored_prereg)
                 self._validate(entity_type, payload)
+                self._validate_references(project_id, entity_type, payload)
                 return 200, self.store.update_entity(project_id, entity_type, entity_id, payload)
             if method == "DELETE":
                 return 200, self.store.delete_entity(project_id, entity_type, entity_id)
@@ -455,3 +457,28 @@ class Api:
         if errors:
             raise HttpError(422, "SCHEMA_INVALID",
                             "%s payload violates %s contract" % (entity_type, entity_type), errors)
+
+    def _validate_references(self, project_id, entity_type, payload):
+        if entity_type == "candidate":
+            scores = payload.get("scores") or {}
+            if not scores:
+                return
+            known = {row["id"] for row in self.store.list_entities(project_id, "claim", 500)}
+            known |= {row["id"] for row in self.store.list_entities(project_id, "paper", 500)}
+            known |= set(payload.get("nearestNeighborIds") or [])
+            missing = sorted({ref for row in scores.values()
+                              for ref in (row.get("evidenceRefs") or [])
+                              if ref not in known})
+            if missing:
+                raise HttpError(422, "SCHEMA_INVALID",
+                                "评分 evidenceRefs 不存在：%s" % ", ".join(missing))
+        elif entity_type == "claim":
+            conflicts = payload.get("conflicts") or []
+            if not conflicts:
+                return
+            known = {row["id"] for row in self.store.list_entities(project_id, "claim", 500)}
+            missing = sorted({row.get("againstClaimId") for row in conflicts
+                              if row.get("againstClaimId") not in known})
+            if missing:
+                raise HttpError(422, "SCHEMA_INVALID",
+                                "conflicts.againstClaimId 不存在：%s" % ", ".join(missing))

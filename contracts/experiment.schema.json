@@ -60,6 +60,19 @@
           },
           "additionalProperties": false
         },
+        "budget": {
+          "type": "object",
+          "required": ["includesBaselines", "includesAblations", "maxGpuHours",
+                       "maxApiCostUsd", "maxWallMinutes"],
+          "properties": {
+            "includesBaselines": {"type": "boolean"},
+            "includesAblations": {"type": "boolean"},
+            "maxGpuHours": {"type": "number", "minimum": 0},
+            "maxApiCostUsd": {"type": "number", "minimum": 0},
+            "maxWallMinutes": {"type": "integer", "minimum": 1}
+          },
+          "additionalProperties": false
+        },
         "prereg": {
           "type": "object",
           "required": ["registeredAt", "designSha256"],

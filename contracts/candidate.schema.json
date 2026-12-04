@@ -4,6 +4,19 @@
   "description": "从空白区域生成的可证伪候选；带最近邻、贡献类型与 CCF 承载力目标。",
   "type": "object",
   "required": ["gapId", "problemStatement", "contributionType", "falsifiableHypothesis", "successCriteria", "failureCriteria", "ccfTarget", "status"],
+  "$defs": {
+    "scored": {
+      "type": "object",
+      "required": ["value", "rationale", "evidenceRefs"],
+      "properties": {
+        "value": {"type": "number", "minimum": 0, "maximum": 1},
+        "rationale": {"type": "string", "minLength": 1, "maxLength": 500},
+        "evidenceRefs": {"type": "array", "minItems": 1,
+                         "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"}}
+      },
+      "additionalProperties": false
+    }
+  },
   "properties": {
     "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
     "gapId": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
@@ -26,6 +39,20 @@
       "additionalProperties": false
     },
     "risks": {"type": "array", "items": {"type": "string", "maxLength": 500}},
+    "scores": {
+      "type": "object",
+      "properties": {
+        "validity": {"$ref": "#/$defs/scored"},
+        "noveltyProblem": {"$ref": "#/$defs/scored"},
+        "noveltyMethod": {"$ref": "#/$defs/scored"},
+        "noveltyScenario": {"$ref": "#/$defs/scored"},
+        "noveltyInsight": {"$ref": "#/$defs/scored"},
+        "feasibilityTechnical": {"$ref": "#/$defs/scored"},
+        "feasibilityData": {"$ref": "#/$defs/scored"},
+        "feasibilityBudget": {"$ref": "#/$defs/scored"}
+      },
+      "additionalProperties": false
+    },
     "status": {"enum": ["draft", "screened", "approved", "rejected"]},
     "notes": {"type": "string", "maxLength": 2000}
   },
