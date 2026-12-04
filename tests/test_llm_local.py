@@ -30,6 +30,28 @@ class LocalEndpointTests(unittest.TestCase):
             client = ChatClient(base_url="http://127.0.0.1:11434/v1")
         self.assertEqual(client.api_key, "")
 
+    def test_remote_key_is_sent_as_bearer(self):
+        response = FakeResponse({"choices": [{"message": {"content": "ok"}}],
+                                 "usage": {}})
+        with mock.patch("app.llm.load_env",
+                        return_value={"ZHIPU_API_KEY": "secret"}), \
+                mock.patch("app.llm.urllib.request.urlopen",
+                           return_value=response) as urlopen:
+            client = ChatClient(base_url="https://api.example.com/v1")
+            client.chat([{"role": "user", "content": "hi"}], retries=0)
+        self.assertEqual(urlopen.call_args[0][0].get_header("Authorization"),
+                         "Bearer secret")
+
+    def test_openai_env_aliases(self):
+        env = {"OPENAI_API_KEY": "sk-test",
+               "OPENAI_BASE_URL": "https://api.example.com/v1",
+               "OPENAI_MODEL": "gpt-test"}
+        with mock.patch("app.llm.load_env", return_value=env):
+            client = ChatClient()
+        self.assertEqual(client.api_key, "sk-test")
+        self.assertEqual(client.base_url, "https://api.example.com/v1")
+        self.assertEqual(client.model, "gpt-test")
+
     def test_remote_endpoint_without_key_is_rejected(self):
         with mock.patch("app.llm.load_env", return_value={}):
             with self.assertRaises(LLMError):

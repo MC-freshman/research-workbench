@@ -43,10 +43,20 @@ def load_env(path=ENV_FILE):
                 continue
             name, value = line.split("=", 1)
             values[name.strip()] = value.strip()
-    for name in ("ZHIPU_API_KEY", "ZHIPU_BASE_URL", "ZHIPU_MODEL", "ZHIPU_MODEL_REASON"):
+    for name in ("ZHIPU_API_KEY", "ZHIPU_BASE_URL", "ZHIPU_MODEL", "ZHIPU_MODEL_REASON",
+                 "OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL",
+                 "LLM_ALLOW_NO_KEY"):
         if os.environ.get(name):
             values[name] = os.environ[name]
     return values
+
+
+def _first(env, *names):
+    for name in names:
+        value = env.get(name)
+        if value:
+            return value
+    return None
 
 
 def strip_code_fence(text):
@@ -88,11 +98,13 @@ class ChatClient:
     def __init__(self, api_key=None, base_url=None, model=None, timeout=180,
                  allow_no_key=None):
         env = load_env()
-        self.base_url = (base_url or env.get("ZHIPU_BASE_URL")
+        self.base_url = (base_url or _first(env, "ZHIPU_BASE_URL", "OPENAI_BASE_URL")
                          or "https://open.bigmodel.cn/api/paas/v4").rstrip("/")
-        self.model = model or env.get("ZHIPU_MODEL") or "glm-4-flash"
+        self.model = (model or _first(env, "ZHIPU_MODEL", "OPENAI_MODEL")
+                      or "glm-4-flash")
         self.timeout = timeout
-        raw_key = api_key if api_key is not None else env.get("ZHIPU_API_KEY")
+        raw_key = (api_key if api_key is not None
+                   else _first(env, "ZHIPU_API_KEY", "OPENAI_API_KEY"))
         if raw_key:
             self.api_key = raw_key
         else:

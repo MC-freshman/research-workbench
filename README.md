@@ -130,6 +130,38 @@ python run.py              # 启动工作台 http://127.0.0.1:8765/
 
 `domain/*.json` 的 `processTemplates` 提供书面程序模板：从空白到候选、实验预登记、论文写作交接，各含阶段、产物、审稿角色与停止规则。`GET /api/domain` 会返回完整模板；核心 `app/*.py` 不写任何领域常量。
 
+### 远程模型（推荐）
+
+`llm.py` 是 OpenAI 兼容客户端，任何提供 `/chat/completions` 的远程端点都可用。两种变量写法等价，`ZHIPU_*` 优先：
+
+```text
+# .env（任选一组）
+ZHIPU_API_KEY=sk-...
+ZHIPU_BASE_URL=https://api.deepseek.com/v1
+ZHIPU_MODEL=deepseek-chat
+```
+
+```text
+OPENAI_API_KEY=sk-...
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4o-mini
+```
+
+`*_BASE_URL` 只写到 `/v1` 这一层，程序会自己拼 `/chat/completions`。验证命令（读取 `.env` / 环境变量，不写入项目数据）：
+
+```powershell
+.\.venv\Scripts\python entry.py llm-probe
+```
+
+`ok=true` 且 `noKey=false` 表示远程 key 路径可用；失败时返回 `ok=false` 与具体错误。临时验证也可以直接传参：
+
+```powershell
+.\.venv\Scripts\python entry.py llm-probe --base-url https://api.deepseek.com/v1 `
+    --model deepseek-chat --api-key sk-...
+```
+
+命令行传 key 会留在 shell 历史里，日常建议写进 `.env`。远程端点默认必须有 key；只有内部网关确实无 key 时才用 `LLM_ALLOW_NO_KEY=1` 显式放行。
+
 ### 本地模型端点
 
 `llm.py` 是 OpenAI 兼容客户端。本地端点（`localhost / 127.0.0.1 / ::1 / 0.0.0.0`）**可以不带 API key**，也不会发送 `Authorization` 头：
@@ -272,7 +304,7 @@ stage2.py    阶段二 CLI
 
 | 用途 | 服务 | key |
 | --- | --- | --- |
-| 语义抽取与空白归纳 | 智谱（OpenAI 兼容） | 必需（阶段一/二 LLM 步骤） |
+| 语义抽取与空白归纳 | 任意 OpenAI 兼容端点（智谱 / DeepSeek / OpenAI / 本地 vLLM） | 远程需 key；本地可免 key |
 | 预印本检索 | arXiv | 免 key |
 | 书目主源 | OpenAlex | 可选（免 key 限流，建议申请） |
 | 漏洞与生产证据 | NVD | 可选（有 key 提升限额） |
