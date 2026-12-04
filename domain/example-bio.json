@@ -4,6 +4,14 @@
   "name": "生物医学·微生物组（解耦模板）",
   "version": "0.1.0-template",
   "description": "非计算机领域配置模板：只用于验证领域解耦与加载，不是生产目录，也不代表任何官方分级。",
+  "scope": {
+    "question": "微生物组与抗菌耐药基因检测方法的泛化性、可复现性与数据隐私边界",
+    "threatModel": "不适用（非安全领域）：数据偏倚、批次效应、去标识化不足",
+    "inScope": ["AMR 基因检测", "宏基因组分析", "跨队列泛化"],
+    "outOfScope": ["临床治疗建议", "病原体增强或构建"],
+    "timeWindow": {"from": "2021-01-01", "to": null, "rule": "published"},
+    "languages": ["en", "zh"]
+  },
   "catalog": {
     "id": "biomed-template-catalog",
     "version": "2026-12-03",
@@ -38,6 +46,41 @@
     {"canonical": "antimicrobial resistance", "aliases": ["AMR", "antibiotic resistance", "抗菌耐药"]},
     {"canonical": "microbiome", "aliases": ["microbiota", "微生物组", "菌群"]}
   ],
+  "negativeTerms": ["antimicrobial susceptibility testing", "16S rRNA amplicon only", "clinical trial protocol"],
+  "evaluationDimensions": [
+    {
+      "id": "detection-accuracy",
+      "name": "检测准确性",
+      "definition": "在独立测试集上的灵敏度、特异度与整体判别能力",
+      "supports": "在独立测试集复现并报告灵敏度与特异度",
+      "opposes": "只在训练集或自建小样本上报告",
+      "howToJudge": "检查是否有独立测试集与完整混淆矩阵"
+    },
+    {
+      "id": "cross-cohort-generalization",
+      "name": "跨队列泛化",
+      "definition": "方法在不同队列、批次与测序平台间的稳定性",
+      "supports": "至少两个外部队列复现，报告性能下降幅度",
+      "opposes": "只在单一队列验证，未讨论批次效应",
+      "howToJudge": "按队列与平台建对照表，逐格记录结果"
+    },
+    {
+      "id": "reproducibility",
+      "name": "可复现性",
+      "definition": "代码、数据与参数是否足以复算",
+      "supports": "公开代码、数据与完整参数",
+      "opposes": "仅描述方法，无法复算",
+      "howToJudge": "检查代码、数据哈希与参数清单"
+    },
+    {
+      "id": "privacy-ethics",
+      "name": "隐私与伦理",
+      "definition": "数据去标识化与合规边界",
+      "supports": "报告去标识化流程与伦理审批",
+      "opposes": "未说明数据来源与合规状态",
+      "howToJudge": "检查数据来源声明与伦理审批记录"
+    }
+  ],
   "baselineTemplates": [
     {"id": "amr-detection-baseline", "name": "耐药基因检测基线",
      "task": "在独立测试集上比较检测灵敏度与特异度",
@@ -55,5 +98,12 @@
     "minRepresentativeWorks": 2,
     "requireCounterexampleSearch": true,
     "requireNearestNeighborCheck": true
+  },
+  "budgets": {
+    "maxQueriesPerSource": 5,
+    "maxResultsPerQuery": 50,
+    "maxPapersDownload": 20,
+    "maxLlmCalls": 60,
+    "maxWallMinutes": 45
   }
 }

@@ -4,6 +4,14 @@
   "name": "安全与 Agent",
   "version": "1.0.0",
   "description": "首版领域配置：安全与 Agent 方向的书目源、生产证据源、术语表、CCF 目录引用与基线模板。核心引擎不得出现本文件之外的领域常量。",
+  "scope": {
+    "question": "大模型智能体在工具调用与沙箱边界上的安全风险与防御是否被系统验证",
+    "threatModel": "间接提示注入、不可信工具输出、越权工具调用、沙箱逃逸、数据外泄",
+    "inScope": ["LLM agent 的工具调用与权限边界", "沙箱/容器隔离", "检索投毒与记忆投毒", "可审计性与溯源"],
+    "outOfScope": ["模型训练算法本身的鲁棒性", "纯密码学协议设计", "非 LLM 的传统主机安全"],
+    "timeWindow": {"from": "2021-01-01", "to": null, "rule": "published"},
+    "languages": ["en", "zh"]
+  },
   "catalog": {
     "id": "ccf-7th-2026",
     "version": "2026-03-31",
@@ -141,6 +149,41 @@
     {"canonical": "data exfiltration", "aliases": ["data leakage", "数据外泄", "数据泄露"]},
     {"canonical": "retrieval poisoning", "aliases": ["RAG poisoning", "检索投毒", "知识库投毒"]}
   ],
+  "negativeTerms": ["prompt tuning", "SQL injection", "XSS", "sandbox game", "reinforcement learning benchmark"],
+  "evaluationDimensions": [
+    {
+      "id": "robustness",
+      "name": "鲁棒性",
+      "definition": "防御在训练或规则未覆盖的攻击分布上是否仍然有效",
+      "supports": "跨攻击集、跨模型仍报告有效防护",
+      "opposes": "分布稍变即失效，或只在单一攻击样本上有效",
+      "howToJudge": "在至少两个独立攻击集与两个模型上复现，报告攻击成功率与良性效用"
+    },
+    {
+      "id": "threat-coverage",
+      "name": "威胁面覆盖",
+      "definition": "工作覆盖了哪些威胁入口：工具调用、检索、记忆、多智能体",
+      "supports": "覆盖多个威胁面并给出对照",
+      "opposes": "只覆盖单一向量且未讨论其他入口",
+      "howToJudge": "按威胁面建对照矩阵，逐格记录支持、反对或未测"
+    },
+    {
+      "id": "evaluation-comparability",
+      "name": "评测可比性",
+      "definition": "是否具备强基线、公开数据与可复现指标",
+      "supports": "含强基线、公开数据集与完整指标",
+      "opposes": "自建数据且无基线，指标不可复算",
+      "howToJudge": "检查 baseline、metrics、dataset 三要素是否齐备且可回读"
+    },
+    {
+      "id": "deployment-cost",
+      "name": "部署与开销",
+      "definition": "真实系统中可部署性、延迟与失败模式",
+      "supports": "报告延迟、开销与失败模式，并有端到端测量",
+      "opposes": "只在离线小样本验证，未报告开销",
+      "howToJudge": "要求生产证据或端到端测量记录，缺失即记 untested"
+    }
+  ],
   "processTemplates": [
     {
       "id": "gap-to-candidate",
@@ -236,5 +279,12 @@
     "minRepresentativeWorks": 2,
     "requireCounterexampleSearch": true,
     "requireNearestNeighborCheck": true
+  },
+  "budgets": {
+    "maxQueriesPerSource": 5,
+    "maxResultsPerQuery": 50,
+    "maxPapersDownload": 20,
+    "maxLlmCalls": 60,
+    "maxWallMinutes": 45
   }
 }

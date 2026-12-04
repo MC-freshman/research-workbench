@@ -1,3 +1,4 @@
+import copy
 import sys
 import unittest
 from pathlib import Path
@@ -5,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.domain import DomainProfile  # noqa: E402
+from app.domain import DomainError, DomainProfile  # noqa: E402
 
 CORE_FILES = list((ROOT / "app").glob("*.py"))
 FORBIDDEN_TOKENS = [
@@ -51,6 +52,43 @@ class DomainTests(unittest.TestCase):
         self.assertIn("writing-handoff", templates)
         self.assertGreaterEqual(templates["gap-to-candidate"]["stageCount"], 3)
         self.assertTrue(templates["writing-handoff"]["reviewerRoles"])
+
+    def test_scope_dimensions_budgets_exposed(self):
+        summary = self.profile.summary()
+        self.assertGreaterEqual(summary["evaluationDimensionCount"], 3)
+        self.assertEqual(summary["budgets"]["maxQueriesPerSource"], 5)
+        self.assertTrue(summary["budgets"]["maxWallMinutes"])
+
+    def test_domain_lock_is_stable_and_recomputable(self):
+        lock = self.profile.lock_payload()
+        self.assertEqual(lock["schema"], "research-domain-lock/v1")
+        self.assertEqual(len(lock["domainSha256"]), 64)
+        self.assertEqual(lock["domainSha256"], self.profile.lock_sha256())
+        self.assertEqual(lock["catalog"]["sha256"], self.profile.catalog_sha256())
+        self.assertEqual(lock["domainSha256"], self.profile.lock_payload()["domainSha256"])
+
+    def test_lock_changes_when_dimension_changes(self):
+        document = copy.deepcopy(self.profile.document)
+        document["evaluationDimensions"][0]["definition"] += "（改）"
+        changed = DomainProfile(document, self.profile.catalog, self.profile.source_path)
+        self.assertNotEqual(changed.lock_sha256(), self.profile.lock_sha256())
+
+    def test_missing_scope_rejected(self):
+        document = copy.deepcopy(self.profile.document)
+        document.pop("scope")
+        with self.assertRaises(DomainError):
+            DomainProfile(document, self.profile.catalog, self.profile.source_path)
+
+    def test_duplicate_dimension_rejected(self):
+        document = copy.deepcopy(self.profile.document)
+        document["evaluationDimensions"][1]["id"] = document["evaluationDimensions"][0]["id"]
+        with self.assertRaises(DomainError):
+            DomainProfile(document, self.profile.catalog, self.profile.source_path)
+
+    def test_example_bio_template_loads(self):
+        profile = DomainProfile.load(ROOT / "domain" / "example-bio.json")
+        self.assertEqual(profile.lock_payload()["domainId"], "biomed-microbiome")
+        self.assertGreaterEqual(len(profile.document["evaluationDimensions"]), 3)
 
     def test_core_has_no_domain_constants(self):
         violations = []
