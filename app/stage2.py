@@ -11,6 +11,7 @@ from . import contribution as contribution_mod
 from . import neighbors as neighbor_search
 from . import query_expand
 from .adversarial import red_team
+from .bridge import BridgeClient
 from .candidates import build_candidate
 from .ccf import assess_ccf
 from .contracts import ContractSet
@@ -141,7 +142,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                data_dir=None, dry_run=False, run_id=None, resume=False,
                fulltext_compare_limit=3, search_v2=False, max_queries=2,
                search_per_dim=1, citation_expansion=False, citation_seeds=2,
-               progress=None):
+               llm_mode="direct", progress=None):
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -228,11 +229,22 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         cp["usage"] = usage_total
         checkpoint.save(store, project_id, cp)
 
+    persist()
+
     def client_or_create():
         nonlocal client
         if client is None:
             client = ChatClient(model=model)
         return client
+
+    bridged_sites = ("build_candidate", "build_diff_table")
+
+    def client_for(call_site):
+        if llm_mode == "bridge":
+            if call_site in bridged_sites:
+                return BridgeClient(data_dir, project_id, run_id, call_site)
+            raise Stage2Error("bridge mode: call site %s is not bridged yet" % call_site)
+        return client_or_create()
 
     search_query = cp.get("searchQuery") or ""
 
@@ -249,7 +261,8 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         progress("复用候选：" + candidate["id"])
     else:
         progress("生成候选…")
-        candidate_payload, search_query, usage = build_candidate(client_or_create(), gap, catalog)
+        candidate_payload, search_query, usage = build_candidate(
+            client_for("build_candidate"), gap, catalog)
         candidate_payload["gapId"] = gap["id"]
         _check(contracts, "candidate", candidate_payload)
         candidate = store.create_entity(project_id, "candidate", candidate_payload)
@@ -264,15 +277,15 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
     elif search_v2:
         progress("贡献分解与概念扩展（小流量：最多 %d 条检索式）…" % int(max_queries))
         contribution, usage = contribution_mod.decompose(
-            client_or_create(), candidate["payload"])
+            client_for("contribution"), candidate["payload"])
         _add_usage(usage_total, usage)
         queries, expand_degraded, expand_usage = query_expand.expand(
-            client_or_create(), contribution, domain.document,
+            client_for("query_expand"), contribution, domain.document,
             per_dim=search_per_dim, max_queries=max_queries)
         _add_usage(usage_total, expand_usage)
         progress("检索式：%s" % "；".join(item["text"] for item in queries))
         neighbor_result = neighbor_search.find_neighbors_v2(
-            contribution, max_neighbors=max_neighbors, client=client_or_create(),
+            contribution, max_neighbors=max_neighbors, client=client_for("neighbors_rerank"),
             domain_document=domain.document, max_queries=max_queries,
             per_dim=search_per_dim, queries=queries, expand_degraded=expand_degraded,
             citation_expansion=bool(citation_expansion),
@@ -300,7 +313,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         cp["fulltext"] = fulltext
         if fulltext:
             progress("全文比较：%d 条（上限 %d）" % (len(fulltext), int(fulltext_compare_limit)))
-        diff, usage = build_diff_table(client_or_create(), candidate["payload"],
+        diff, usage = build_diff_table(client_for("build_diff_table"), candidate["payload"],
                                        neighbor_result["neighbors"], fulltext=fulltext,
                                        compare_limit=fulltext_compare_limit)
         _add_usage(usage_total, usage)
@@ -310,7 +323,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
     if cp.get("redteam"):
         redteam = cp["redteam"]
     else:
-        redteam, usage = red_team(client_or_create(), candidate["payload"], neighbor_result["neighbors"], diff)
+        redteam, usage = red_team(client_for("red_team"), candidate["payload"], neighbor_result["neighbors"], diff)
         _add_usage(usage_total, usage)
         cp["redteam"] = redteam
         persist()
@@ -318,7 +331,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
     if cp.get("ccf"):
         ccf_result = cp["ccf"]
     else:
-        ccf_result, usage = assess_ccf(client_or_create(), candidate["payload"], diff, redteam, catalog)
+        ccf_result, usage = assess_ccf(client_for("assess_ccf"), candidate["payload"], diff, redteam, catalog)
         _add_usage(usage_total, usage)
         cp["ccf"] = ccf_result
         persist()
@@ -327,7 +340,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         design = cp["design"]
         design_notes = cp.get("designNotes") or ""
     else:
-        design, design_notes, usage = design_experiment(client_or_create(), candidate["payload"], ccf_result)
+        design, design_notes, usage = design_experiment(client_for("design_experiment"), candidate["payload"], ccf_result)
         _add_usage(usage_total, usage)
         cp["design"] = design
         cp["designNotes"] = design_notes

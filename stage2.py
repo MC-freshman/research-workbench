@@ -11,6 +11,7 @@ import argparse
 import json
 import sys
 
+from app.bridge import BridgePending
 from app.stage2 import run_stage2
 
 
@@ -41,6 +42,8 @@ def main(argv=None):
                         help="启用引文网络一跳扩展（OpenAlex）；默认关闭")
     parser.add_argument("--citation-seeds", type=int, default=2,
                         help="引文扩展使用的种子论文数（小流量默认 2）")
+    parser.add_argument("--llm-mode", choices=("direct", "bridge"), default="direct",
+                        help="direct=系统直连模型；bridge=候选与差异交给宿主 agent")
     args = parser.parse_args(argv)
     try:
         summary = run_stage2(
@@ -53,8 +56,14 @@ def main(argv=None):
             search_per_dim=args.search_per_dim,
             citation_expansion=args.citation_expansion,
             citation_seeds=args.citation_seeds,
-            run_id=args.run_id, resume=args.resume,
+            run_id=args.run_id, resume=args.resume, llm_mode=args.llm_mode,
             progress=lambda message: print("[stage2] " + message, file=sys.stderr))
+    except BridgePending as pending:
+        print(json.dumps({"stage": "stage2", "ok": True, "status": "waiting-for-agent",
+                          "runId": pending.run_id, "taskId": pending.task_id,
+                          "next": "启动 mcp_server.py 让 agent 取任务，完成后用 --resume 继续"},
+                         ensure_ascii=False, indent=1))
+        return 3
     except Exception as exc:  # noqa: BLE001
         print(json.dumps({"stage": "stage2", "ok": False,
                           "error": {"code": getattr(exc, "code", "STAGE2_FAILED"),
