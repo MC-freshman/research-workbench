@@ -1,4 +1,4 @@
-/* 科研研究工作台 · M1 前端（零构建，原生 JS） */
+/* 科研研究工作台 · 前端（零构建，原生 JS；schema 驱动表单编辑） */
 (() => {
   const state = {
     health: null,
@@ -13,10 +13,217 @@
     reports: [],
     reportName: null,
     flow: { gaps: [], candidates: [], experiments: [], decisions: [] },
+    formValues: null,
   };
 
   const el = (id) => document.getElementById(id);
 
+  /* ---------- 中文文案字典 ---------- */
+  const TYPE_CN = {
+    source: "证据来源",
+    paper: "论文",
+    claim: "主张",
+    evidence_span: "证据片段",
+    gap: "研究空白",
+    candidate: "候选研究点",
+    experiment: "实验",
+    decision: "决策",
+  };
+
+  const GLOBAL_FIELD_CN = {
+    id: "编号",
+    title: "标题",
+    year: "年份",
+    doi: "DOI",
+    url: "链接",
+    notes: "备注",
+    scores: "四维评分",
+    searchBoundary: "检索边界",
+    ccfTarget: "CCF 目标",
+    provenance: "采集来源",
+    locator: "定位信息",
+    design: "实验设计",
+    sandbox: "沙箱与授权",
+    result: "实验结果",
+    approvals: "批准记录",
+    ccfAssessment: "CCF 评估",
+  };
+
+  const FIELD_CN = {
+    source: {
+      kind: "来源类型",
+      publisher: "出版方",
+      retrievedAt: "获取时间",
+      access: "获取权限",
+      trustTier: "可信层级",
+      provenance: { collector: "采集人", query: "检索式", window: "检索时间窗" },
+    },
+    paper: {
+      sourceId: "来源编号",
+      venue: "发表载体",
+      ccfRank: "CCF 等级",
+      ccfCatalogId: "CCF 目录 ID",
+      ccfCatalogVersion: "CCF 目录版本",
+      paperType: "论文类型",
+      peerReviewed: "是否同行评审",
+      fullTextStatus: "全文状态",
+      abstract: "摘要",
+      keywords: "关键词",
+      codeUrl: "代码链接",
+      dataUrl: "数据链接",
+      retracted: "是否撤稿",
+    },
+    claim: {
+      paperId: "论文编号",
+      text: "主张内容",
+      kind: "主张类型",
+      status: "核验状态",
+      confidence: "置信度",
+      spanIds: "证据片段编号",
+      tags: "标签",
+    },
+    evidence_span: {
+      claimId: "主张编号",
+      quote: "原文引文",
+      sourceSha256: "来源内容 sha256",
+      verified: "是否已核验",
+      verifier: "核验人",
+      locator: {
+        page: "页码",
+        section: "章节",
+        paragraph: "段落",
+        figure: "图",
+        table: "表",
+        logLine: "日志行号",
+        timestamp: "时间戳",
+      },
+    },
+    gap: {
+      statement: "空白描述",
+      regionType: "空白类型",
+      confidence: "置信度",
+      representativeWorkIds: "代表工作编号",
+      counterexampleIds: "反例编号",
+      priority: "优先级",
+      status: "状态",
+      searchBoundary: {
+        queries: "检索式",
+        databases: "数据库",
+        accessedAt: "检索时间",
+        unvisited: "未访问来源",
+      },
+      scores: {
+        novelty: "新颖性",
+        feasibility: "可行性",
+        impact: "影响力",
+        evidenceStrength: "证据强度",
+      },
+    },
+    candidate: {
+      gapId: "空白编号",
+      problemStatement: "问题陈述",
+      nearestNeighborIds: "最近邻编号",
+      contributionType: "贡献类型",
+      falsifiableHypothesis: "可证伪假设",
+      successCriteria: "成功判据",
+      failureCriteria: "失败判据",
+      risks: "风险",
+      status: "状态",
+      ccfTarget: {
+        minRank: "最低 CCF 等级",
+        venues: "目标载体",
+        rationale: "理由",
+        catalogId: "CCF 目录 ID",
+        catalogVersion: "CCF 目录版本",
+      },
+    },
+    experiment: {
+      candidateId: "候选编号",
+      design: {
+        baseline: "基线方案",
+        treatment: "实验方案",
+        ablations: "消融项",
+        metrics: "评估指标",
+        stoppingRule: "停止规则",
+        repetitions: "重复次数",
+      },
+      sandbox: {
+        isolation: "隔离方式",
+        permissions: "权限范围",
+        codeSha256: "代码 sha256",
+        dataSha256: "数据 sha256",
+        envSha256: "环境 sha256",
+        authorizedBy: "授权人",
+        authorizedAt: "授权时间",
+      },
+      result: {
+        state: "结果状态",
+        summary: "结果摘要",
+        evidence: "证据",
+        logsSha256: "日志 sha256",
+      },
+    },
+    decision: {
+      candidateId: "候选编号",
+      experimentId: "实验编号",
+      verdict: "结论",
+      rationale: "理由",
+      nextActions: "后续动作",
+      approvals: { by: "批准人", at: "批准时间", scope: "批准范围" },
+      ccfAssessment: { rank: "CCF 等级", venues: "会议/期刊", shortfalls: "差距" },
+    },
+  };
+
+  const ENUM_CN = {
+    "source.kind": { bibliographic: "文献/书目", production: "生产环境", standard: "标准", patent: "专利", code: "代码", dataset: "数据集", "local-document": "本地文档" },
+    "source.access": { open: "开放获取", restricted: "受限", "metadata-only": "仅元数据" },
+    "source.trustTier": { "peer-reviewed-a": "同行评审 A", "peer-reviewed-b": "同行评审 B", "peer-reviewed-other": "同行评审其他", preprint: "预印本", production: "生产环境", vendor: "厂商文档", patent: "专利", code: "代码", unknown: "未知" },
+    "paper.ccfRank": { A: "A 类", B: "B 类", C: "C 类", none: "非 CCF", unknown: "未知" },
+    "paper.paperType": { full: "长文", short: "短文", demo: "演示", findings: "Findings", workshop: "研讨会", unknown: "未知" },
+    "paper.fullTextStatus": { parsed: "全文已解析", "metadata-only": "仅元数据", missing: "缺失" },
+    "claim.kind": { problem: "问题", method: "方法", hypothesis: "假设", result: "结果", limitation: "局限", definition: "定义" },
+    "claim.status": { supported: "已支持", contested: "有争议", unsupported: "未支持", unverified: "未核验" },
+    "gap.regionType": { uncovered: "未覆盖", "partially-covered": "部分覆盖", "conflicting-evidence": "证据冲突", "context-gap": "情境空白", "measurement-gap": "测量空白", "not-detected": "未检测到" },
+    "gap.status": { candidate: "候选", screened: "已筛选", approved: "已确认", rejected: "已驳回" },
+    "candidate.contributionType": { theory: "理论", method: "方法", data: "数据", system: "系统", empirical: "实证" },
+    "candidate.ccfTarget.minRank": { B: "B 类及以上", A: "A 类及以上" },
+    "candidate.status": { draft: "草稿", screened: "已筛选", approved: "已采纳", rejected: "已否决" },
+    "experiment.result.state": { passed: "通过", failed: "失败", negative: "负例成立", "not-run": "未运行" },
+    "decision.verdict": { proceed: "继续写作", revise: "改题", augment: "补实验", stop: "停止" },
+    "decision.ccfAssessment.rank": { A: "A 类", B: "B 类", C: "C 类", none: "非 CCF", unknown: "未知" },
+  };
+
+  const PATTERN_HINT = {
+    "^[a-f0-9]{64}$": "64 位十六进制字符串",
+    "^https?://": "以 http:// 或 https:// 开头",
+    "^[a-z][a-z0-9_-]{2,63}$": "小写字母开头，可含数字、下划线、连字符",
+  };
+
+  const LONG_FIELDS = new Set([
+    "statement", "rationale", "problemStatement", "falsifiableHypothesis",
+    "quote", "abstract", "notes", "summary", "baseline", "treatment",
+    "stoppingRule", "isolation", "permissions",
+  ]);
+
+  function typeName(type) { return TYPE_CN[type] || type; }
+
+  function fieldLabel(type, key, parents) {
+    let node = FIELD_CN[type];
+    for (const p of parents) {
+      node = node && typeof node === "object" ? node[p] : undefined;
+    }
+    if (typeof node === "string") return node;
+    if (GLOBAL_FIELD_CN[key]) return GLOBAL_FIELD_CN[key];
+    return key;
+  }
+
+  function enumText(type, relKey, value) {
+    if (value === null || value === undefined || value === "") return "-";
+    const table = ENUM_CN[type + "." + relKey];
+    return table && table[value] ? table[value] : value;
+  }
+
+  /* ---------- 通用工具 ---------- */
   async function api(path, options = {}) {
     const response = await fetch(path, {
       headers: { "Content-Type": "application/json" },
@@ -43,6 +250,61 @@
     box.className = "result " + (ok ? "ok" : "err");
   }
 
+  function parsePathTokens(path) {
+    const keys = [];
+    path.split(".").forEach((seg) => {
+      const m = seg.match(/^([^\[\]]*)((?:\[\d+\])*)$/);
+      if (!m) return;
+      if (m[1]) keys.push(m[1]);
+      (m[2].match(/\[\d+\]/g) || []).forEach((b) => keys.push(parseInt(b.slice(1, -1), 10)));
+    });
+    return keys;
+  }
+
+  function getByPath(obj, path) {
+    let node = obj;
+    for (const k of parsePathTokens(path)) {
+      if (node === null || node === undefined) return undefined;
+      node = node[k];
+    }
+    return node;
+  }
+
+  function setByPath(obj, path, value) {
+    const keys = parsePathTokens(path);
+    if (!keys.length) return;
+    let node = obj;
+    for (let i = 0; i < keys.length - 1; i++) {
+      const k = keys[i];
+      if (node[k] === null || node[k] === undefined || typeof node[k] !== "object") {
+        node[k] = typeof keys[i + 1] === "number" ? [] : {};
+      }
+      node = node[k];
+    }
+    const last = keys[keys.length - 1];
+    if (value === null || value === undefined) delete node[last];
+    else node[last] = value;
+  }
+
+  /* 递归清掉 null / 空串 / 空数组 / 空对象，得到可直接提交的 payload */
+  function prune(value) {
+    if (Array.isArray(value)) {
+      const out = value.map(prune).filter((v) => v !== undefined);
+      return out.length ? out : undefined;
+    }
+    if (value && typeof value === "object") {
+      const out = {};
+      let any = false;
+      Object.keys(value).forEach((k) => {
+        const v = prune(value[k]);
+        if (v !== undefined) { out[k] = v; any = true; }
+      });
+      return any ? out : undefined;
+    }
+    return (value === null || value === undefined || value === "") ? undefined : value;
+  }
+
+  /* ---------- 健康与项目 ---------- */
   function renderHealth() {
     const node = el("health");
     const health = state.health;
@@ -99,7 +361,7 @@
     const node = el("stats");
     node.innerHTML = "";
     const rows = [["实体总数", stats.total], ["审计记录", stats.auditEntries]];
-    Object.keys(stats.byType || {}).sort().forEach((type) => rows.push([type, stats.byType[type]]));
+    Object.keys(stats.byType || {}).sort().forEach((type) => rows.push([typeName(type), stats.byType[type]]));
     rows.forEach(([label, value]) => {
       const chip = document.createElement("span");
       chip.className = "stat";
@@ -116,16 +378,23 @@
     wrap.innerHTML = "";
     state.contracts.forEach((row) => {
       const button = document.createElement("button");
-      button.textContent = row.type;
-      button.title = row.title;
+      button.textContent = typeName(row.type);
+      button.title = row.type + " · " + (row.title || "");
       if (row.type === state.type) button.classList.add("active");
-      button.addEventListener("click", () => {
+      button.addEventListener("click", async () => {
         state.type = row.type;
         state.editingId = null;
-        el("editor").value = "";
-        el("editor-title").textContent = "实体编辑器 · " + row.type;
+        state.formValues = null;
+        el("editor-title").textContent = typeName(row.type) + " · 编辑器";
+        el("editor-status").textContent = "";
         renderTabs();
-        loadEntities();
+        try {
+          await schemaFor(row.type);
+        } catch (err) {
+          showResult("契约加载失败：" + err.message, false);
+        }
+        renderForm();
+        await loadEntities().catch((err) => showResult(err.message, false));
       });
       wrap.appendChild(button);
     });
@@ -144,14 +413,14 @@
     state.entities.forEach((entity) => {
       const item = document.createElement("li");
       const title = entity.payload.title || entity.payload.statement || entity.payload.text ||
-        entity.payload.problemStatement || entity.payload.summary || entity.id;
+        entity.payload.problemStatement || entity.payload.summary || entity.payload.rationale || entity.id;
       item.textContent = String(title).slice(0, 80);
       const sub = document.createElement("span");
       sub.className = "sub";
       sub.textContent = entity.id + " · " + entity.updatedAt;
       item.appendChild(sub);
       if (state.editingId === entity.id) item.classList.add("active");
-      item.addEventListener("click", () => openEntity(entity));
+      item.addEventListener("click", () => { openEntity(entity); });
       list.appendChild(item);
     });
   }
@@ -263,7 +532,8 @@
       flow.gaps.forEach((gap) => {
         const payload = gap.payload;
         const item = flowItem(String(payload.statement || gap.id).slice(0, 90),
-          gap.id + " · " + payload.status + " · 优先级 " + (payload.priority == null ? "-" : payload.priority));
+          gap.id + " · " + enumText("gap", "status", payload.status) +
+          " · 优先级 " + (payload.priority == null ? "-" : payload.priority));
         const actions = document.createElement("div");
         actions.className = "mini-actions";
         actions.appendChild(miniButton("确认空白", () => confirmGap(gap.id, "approve")));
@@ -285,7 +555,9 @@
       flow.candidates.forEach((candidate) => {
         const payload = candidate.payload;
         const item = flowItem(String(payload.problemStatement || candidate.id).slice(0, 90),
-          candidate.id + " · " + payload.status + " · " + payload.contributionType + " · gap " + payload.gapId);
+          candidate.id + " · " + enumText("candidate", "status", payload.status) + " · " +
+          enumText("candidate", "contributionType", payload.contributionType) +
+          " · 空白 " + payload.gapId);
         item.addEventListener("click", () => openEntityOfType(candidate).catch((err) => showResult(err.message, false)));
         list.appendChild(item);
       });
@@ -302,7 +574,7 @@
         const result = payload.result || {};
         const sandbox = payload.sandbox || {};
         experimentStates[experiment.id] = result.state;
-        const item = flowItem(experiment.id + " · " + result.state,
+        const item = flowItem(experiment.id + " · " + enumText("experiment", "result.state", result.state),
           (sandbox.isolation || "-") + " · 日志 " + String(result.logsSha256 || "-").slice(0, 12) +
           " · 证据 " + ((result.evidence || []).length));
         item.addEventListener("click", () => openEntityOfType(experiment).catch((err) => showResult(err.message, false)));
@@ -317,9 +589,11 @@
       list.innerHTML = "";
       flow.decisions.forEach((decision) => {
         const payload = decision.payload;
-        const expState = payload.experimentId ? (experimentStates[payload.experimentId] || "-") : "-";
-        const item = flowItem(decision.id + " · " + payload.verdict,
-          String(payload.rationale || "").slice(0, 90) + " · 实验 " + expState);
+        const expState = payload.experimentId
+          ? enumText("experiment", "result.state", experimentStates[payload.experimentId])
+          : "-";
+        const item = flowItem(decision.id + " · " + enumText("decision", "verdict", payload.verdict),
+          String(payload.rationale || "").slice(0, 90) + " · 实验状态 " + expState);
         const actions = document.createElement("div");
         actions.className = "mini-actions";
         [["继续写作", "proceed"], ["改题", "revise"], ["补实验", "augment"], ["停止", "stop"]]
@@ -343,7 +617,7 @@
       renderTabs();
       await loadEntities();
     }
-    openEntity(entity);
+    await openEntity(entity);
   }
 
   async function confirmGap(gapId, decision) {
@@ -466,14 +740,7 @@
     renderReports();
   }
 
-  function openEntity(entity) {
-    state.editingId = entity.id;
-    el("editor").value = JSON.stringify(entity.payload, null, 2);
-    el("editor-title").textContent = "编辑 " + entity.id;
-    el("editor-status").textContent = "sha256 " + entity.sha256.slice(0, 12);
-    renderEntities();
-    showResult("已载入 " + entity.id, true);
-  }
+  /* ---------- 契约与表单 ---------- */
 
   async function schemaFor(type) {
     if (state.schemas[type]) return state.schemas[type];
@@ -508,22 +775,359 @@
     }
   }
 
-  async function insertTemplate() {
-    const schema = await schemaFor(state.type);
-    const sample = sampleFromSchema(schema);
-    el("editor").value = JSON.stringify(sample, null, 2);
-    state.editingId = null;
-    el("editor-title").textContent = "新建 " + state.type;
-    el("editor-status").textContent = "模板仅含必填字段";
-    showResult("已插入模板；请补全内容后保存", true);
+  function syncJsonMirror() {
+    try {
+      el("editor").value = JSON.stringify(prune(state.formValues) || {}, null, 2);
+    } catch (err) { /* 忽略镜像失败 */ }
+  }
+
+  function renderProperties(container, type, schema, values, base, parents) {
+    const props = schema.properties || {};
+    Object.keys(props).forEach((key) => {
+      const required = (schema.required || []).includes(key);
+      renderField(container, type, key, props[key],
+        values ? values[key] : undefined,
+        base ? base + "." + key : key, parents, required);
+    });
+  }
+
+  function renderField(container, type, key, schema, value, basePath, parents, required) {
+    if (schema.type === "object") {
+      renderObjectField(container, type, key, schema, value, basePath, parents);
+      return;
+    }
+    if (schema.type === "array" && schema.items && schema.items.type === "object") {
+      renderCardArrayField(container, type, key, schema, value, basePath, parents);
+      return;
+    }
+
+    const row = document.createElement("div");
+    row.className = "form-row";
+    row.setAttribute("data-row", basePath);
+
+    const label = document.createElement("span");
+    label.className = "form-label";
+    label.appendChild(document.createTextNode(fieldLabel(type, key, parents)));
+    if (required) {
+      const star = document.createElement("b");
+      star.className = "req";
+      star.textContent = "*";
+      label.appendChild(star);
+    }
+    row.appendChild(label);
+
+    const hints = [];
+    let control = null;
+
+    if (schema.enum) {
+      control = document.createElement("select");
+      control.setAttribute("data-path", basePath);
+      control.setAttribute("data-vtype", "enum");
+      const blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = required ? "（请选择）" : "（未设置）";
+      control.appendChild(blank);
+      schema.enum.forEach((v) => {
+        const opt = document.createElement("option");
+        opt.value = String(v);
+        const cn = enumText(type, parents.concat(key).join("."), v);
+        opt.textContent = cn === v ? v : cn + "（" + v + "）";
+        if (value === v) opt.selected = true;
+        control.appendChild(opt);
+      });
+    } else if (schema.type === "boolean") {
+      control = document.createElement("select");
+      control.setAttribute("data-path", basePath);
+      control.setAttribute("data-vtype", "bool");
+      [[null, required ? "（请选择）" : "（未设置）"], [true, "是"], [false, "否"]].forEach(([v, text]) => {
+        const opt = document.createElement("option");
+        opt.value = v === null ? "" : String(v);
+        opt.textContent = text;
+        if (value === v) opt.selected = true;
+        control.appendChild(opt);
+      });
+    } else if (schema.type === "integer" || schema.type === "number") {
+      control = document.createElement("input");
+      control.type = "number";
+      if (schema.minimum !== undefined) control.min = schema.minimum;
+      if (schema.maximum !== undefined) control.max = schema.maximum;
+      control.step = schema.type === "integer" ? "1" : "0.1";
+      control.value = value === null || value === undefined ? "" : String(value);
+      control.setAttribute("data-path", basePath);
+      control.setAttribute("data-vtype", "number");
+      if (schema.minimum !== undefined && schema.maximum !== undefined) {
+        hints.push("范围 " + schema.minimum + "–" + schema.maximum);
+      }
+    } else if (schema.type === "array") {
+      control = document.createElement("textarea");
+      control.rows = 3;
+      control.value = Array.isArray(value) ? value.join("\n") : "";
+      control.setAttribute("data-path", basePath);
+      control.setAttribute("data-vtype", "lines");
+      hints.push("每行一条" + (schema.minItems ? "（至少 " + schema.minItems + " 条）" : ""));
+    } else {
+      /* 字符串 */
+      const isLong = LONG_FIELDS.has(key) || (schema.maxLength || 0) >= 1000;
+      if (isLong) {
+        control = document.createElement("textarea");
+        control.rows = 4;
+      } else {
+        control = document.createElement("input");
+        control.type = "text";
+      }
+      control.value = value === null || value === undefined ? "" : String(value);
+      if (schema.maxLength) control.maxLength = schema.maxLength;
+      control.spellcheck = false;
+      control.setAttribute("data-path", basePath);
+      control.setAttribute("data-vtype", "text");
+      if (key === "id") {
+        control.readOnly = Boolean(state.editingId);
+        hints.push(state.editingId ? "系统编号，不可修改" : "留空由系统自动生成");
+      }
+      if (schema.format === "date-time") {
+        hints.push("格式如 2026-12-04T10:00:00Z");
+      } else if (schema.pattern && PATTERN_HINT[schema.pattern]) {
+        hints.push(PATTERN_HINT[schema.pattern]);
+      }
+    }
+
+    if (schema.format === "date-time") {
+      const inline = document.createElement("div");
+      inline.className = "form-inline";
+      inline.appendChild(control);
+      const nowButton = document.createElement("button");
+      nowButton.type = "button";
+      nowButton.className = "mini secondary";
+      nowButton.textContent = "现在";
+      nowButton.addEventListener("click", () => {
+        const stamp = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+        control.value = stamp;
+        setByPath(state.formValues, basePath, stamp);
+        syncJsonMirror();
+      });
+      inline.appendChild(nowButton);
+      row.appendChild(inline);
+    } else {
+      row.appendChild(control);
+    }
+
+    if (hints.length) {
+      const hint = document.createElement("span");
+      hint.className = "field-hint";
+      hint.textContent = hints.join("；");
+      row.appendChild(hint);
+    }
+
+    container.appendChild(row);
+  }
+
+  function renderObjectField(container, type, key, schema, value, basePath, parents) {
+    const fieldset = document.createElement("fieldset");
+    fieldset.className = "entity-sub";
+    fieldset.setAttribute("data-sub", basePath);
+    const legend = document.createElement("legend");
+    legend.textContent = fieldLabel(type, key, parents);
+    fieldset.appendChild(legend);
+    const inner = document.createElement("div");
+    inner.className = "stack-gap";
+    fieldset.appendChild(inner);
+    renderProperties(inner, type, schema, value || {}, basePath, parents.concat(key));
+    container.appendChild(fieldset);
+  }
+
+  function renderCardArrayField(container, type, key, schema, value, basePath, parents) {
+    const fieldset = document.createElement("fieldset");
+    fieldset.className = "entity-sub";
+    fieldset.setAttribute("data-sub", basePath);
+    const legend = document.createElement("legend");
+    legend.textContent = fieldLabel(type, key, parents) + "（" + (value || []).length + " 条）";
+    fieldset.appendChild(legend);
+    const inner = document.createElement("div");
+    inner.className = "stack-gap";
+    const cards = document.createElement("div");
+    cards.className = "sub-cards";
+    (value || []).forEach((item, index) => {
+      cards.appendChild(renderCard(type, key, schema.items, item || {}, basePath, index, parents));
+    });
+    inner.appendChild(cards);
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "mini secondary";
+    add.textContent = "+ 添加一条";
+    add.addEventListener("click", () => {
+      const list = getByPath(state.formValues, basePath);
+      const arr = Array.isArray(list) ? list : [];
+      arr.push({});
+      setByPath(state.formValues, basePath, arr);
+      renderForm();
+    });
+    inner.appendChild(add);
+    fieldset.appendChild(inner);
+    container.appendChild(fieldset);
+  }
+
+  function renderCard(type, key, itemSchema, item, basePath, index, parents) {
+    const card = document.createElement("div");
+    card.className = "sub-card";
+    const head = document.createElement("div");
+    head.className = "sub-card-head";
+    const tag = document.createElement("span");
+    tag.textContent = "记录 " + (index + 1);
+    head.appendChild(tag);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "mini danger";
+    remove.textContent = "移除";
+    remove.addEventListener("click", () => {
+      const list = getByPath(state.formValues, basePath) || [];
+      list.splice(index, 1);
+      setByPath(state.formValues, basePath, list.length ? list : null);
+      renderForm();
+    });
+    head.appendChild(remove);
+    card.appendChild(head);
+    const inner = document.createElement("div");
+    inner.className = "stack-gap";
+    renderProperties(inner, type, itemSchema, item, basePath + "[" + index + "]", parents.concat(key));
+    card.appendChild(inner);
+    return card;
+  }
+
+  function renderForm() {
+    const form = el("entity-form");
+    form.innerHTML = "";
+    const schema = state.schemas[state.type];
+    if (!state.formValues || !schema) {
+      const hint = document.createElement("div");
+      hint.className = "form-empty";
+      hint.textContent = schema
+        ? "点击「新建实体」填写新记录，或从左侧列表选择一条已有记录。"
+        : "契约加载中…";
+      form.appendChild(hint);
+      return;
+    }
+    renderProperties(form, state.type, schema, state.formValues, "", []);
+    syncJsonMirror();
+  }
+
+  function onFormInput(event) {
+    const target = event.target;
+    const path = target.getAttribute && target.getAttribute("data-path");
+    if (!path || !state.formValues) return;
+    const vtype = target.getAttribute("data-vtype");
+    let value;
+    if (vtype === "lines") {
+      const lines = target.value.split("\n").map((s) => s.trim()).filter(Boolean);
+      value = lines.length ? lines : null;
+    } else if (vtype === "number") {
+      value = target.value === "" ? null : Number(target.value);
+    } else if (vtype === "bool") {
+      value = target.value === "" ? null : target.value === "true";
+    } else if (vtype === "enum") {
+      value = target.value === "" ? null : target.value;
+    } else {
+      value = target.value === "" ? null : target.value;
+    }
+    setByPath(state.formValues, path, value);
+    syncJsonMirror();
+  }
+
+  function applyJson() {
+    try {
+      const parsed = JSON.parse(el("editor").value);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("顶层必须是一个 JSON 对象");
+      }
+      state.formValues = parsed;
+      renderForm();
+      showResult("已将 JSON 应用到表单", true);
+    } catch (err) {
+      showResult("JSON 解析失败：" + err.message, false);
+    }
+  }
+
+  function clearFieldErrors() {
+    document.querySelectorAll(".field-error").forEach((n) => n.classList.remove("field-error"));
+    document.querySelectorAll(".field-msg").forEach((n) => n.remove());
+  }
+
+  function markError(path, message) {
+    const form = el("entity-form");
+    let target = null;
+    try {
+      target = form.querySelector('[data-path="' + path + '"]');
+    } catch (err) { /* path 含特殊字符时忽略 */ }
+    let row = null;
+    if (target) row = target.closest(".form-row") || target.closest(".sub-card");
+    if (!row) {
+      try {
+        row = form.querySelector('fieldset[data-sub="' + path + '"]');
+      } catch (err) { /* 同上 */ }
+    }
+    if (!row) row = form;
+    row.classList.add("field-error");
+    const msg = document.createElement("span");
+    msg.className = "field-msg";
+    msg.textContent = message;
+    row.appendChild(msg);
+  }
+
+  function collectRequiredErrors(type, schema, values, base, out) {
+    (schema.required || []).forEach((key) => {
+      const path = base ? base + "." + key : key;
+      const v = values ? values[key] : undefined;
+      if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)) {
+        out.push([path, "「" + fieldLabel(type, key, base ? base.split(".") : []) + "」为必填"]);
+        return;
+      }
+      const prop = (schema.properties || {})[key] || {};
+      if (prop.type === "object") {
+        collectRequiredErrors(type, prop, v, path, out);
+      }
+    });
+  }
+
+  /* ---------- 实体编辑动作 ---------- */
+
+  function openEntity(entity) {
+    state.editingId = entity.id;
+    state.formValues = JSON.parse(JSON.stringify(entity.payload));
+    el("editor-title").textContent = "编辑 · " + typeName(entity.type) + " · " + entity.id;
+    el("editor-status").textContent = "sha256 " + entity.sha256.slice(0, 12);
+    schemaFor(entity.type).then(() => {
+      renderForm();
+      showResult("已载入 " + entity.id, true);
+    }).catch((err) => showResult("契约加载失败：" + err.message, false));
+    renderEntities();
   }
 
   async function saveEntity() {
-    let payload;
+    if (!state.project) {
+      showResult("请先选择或创建项目", false);
+      return;
+    }
+    if (!state.formValues) {
+      showResult("请先新建或选择一个实体", false);
+      return;
+    }
+    clearFieldErrors();
+    let schema;
     try {
-      payload = JSON.parse(el("editor").value);
+      schema = await schemaFor(state.type);
     } catch (err) {
-      showResult("JSON 解析失败：" + err.message, false);
+      showResult("契约加载失败：" + err.message, false);
+      return;
+    }
+    const errors = [];
+    collectRequiredErrors(state.type, schema, state.formValues, "", errors);
+    if (errors.length) {
+      errors.forEach(([p, m]) => markError(p, m));
+      showResult("还有 " + errors.length + " 项必填未填写（已在表中标红）", false);
+      return;
+    }
+    const payload = prune(state.formValues);
+    if (!payload || typeof payload !== "object") {
+      showResult("表单为空，无法保存", false);
       return;
     }
     try {
@@ -540,9 +1144,10 @@
         });
       }
       state.editingId = saved.id;
-      el("editor").value = JSON.stringify(saved.payload, null, 2);
-      el("editor-title").textContent = "编辑 " + saved.id;
+      state.formValues = JSON.parse(JSON.stringify(saved.payload));
+      el("editor-title").textContent = "编辑 · " + typeName(state.type) + " · " + saved.id;
       el("editor-status").textContent = "sha256 " + saved.sha256.slice(0, 12);
+      renderForm();
       showResult("已保存 " + saved.id, true);
       await refreshAll();
       await loadFlow();
@@ -550,8 +1155,13 @@
     } catch (err) {
       const details = err.payload && err.payload.error && err.payload.error.details;
       const code = err.payload && err.payload.error && err.payload.error.code;
-      showResult("保存失败 [" + (code || err.status) + "] " + err.message +
-        (details ? "\n" + details.map((d) => d.path + " " + d.rule + ": " + d.detail).join("\n") : ""), false);
+      if (details && details.length) {
+        details.forEach((d) => markError(d.path, (d.rule || "") + "：" + (d.detail || "")));
+        showResult("保存失败：" +
+          details.map((d) => d.path + " " + d.rule + ": " + d.detail).join("；"), false);
+      } else {
+        showResult("保存失败 [" + (code || err.status) + "] " + err.message, false);
+      }
     }
   }
 
@@ -567,7 +1177,10 @@
       });
       showResult("已删除 " + state.editingId, true);
       state.editingId = null;
-      el("editor").value = "";
+      state.formValues = null;
+      el("editor-title").textContent = "实体编辑器";
+      el("editor-status").textContent = "";
+      renderForm();
       await refreshAll();
       await loadFlow();
       await loadAudit();
@@ -596,15 +1209,47 @@
         window.alert("创建失败：" + err.message);
       }
     });
-    el("new-entity").addEventListener("click", () => {
+    el("entity-form").addEventListener("submit", (event) => event.preventDefault());
+    el("entity-form").addEventListener("input", onFormInput);
+    el("entity-form").addEventListener("change", onFormInput);
+    el("new-entity").addEventListener("click", async () => {
+      if (!state.project) {
+        showResult("请先选择或创建项目", false);
+        return;
+      }
       state.editingId = null;
-      el("editor").value = "";
-      el("editor-title").textContent = "新建 " + state.type;
+      state.formValues = {};
+      el("editor-title").textContent = "新建 · " + typeName(state.type);
       el("editor-status").textContent = "";
+      try {
+        await schemaFor(state.type);
+      } catch (err) {
+        showResult("契约加载失败：" + err.message, false);
+        return;
+      }
+      renderForm();
       renderEntities();
-      showResult("填写 JSON 后点击“校验并保存”", true);
+      showResult("填写表单后点击「校验并保存」；编号留空将自动生成", true);
     });
-    el("template-entity").addEventListener("click", () => insertTemplate().catch((err) => showResult(err.message, false)));
+    el("template-entity").addEventListener("click", async () => {
+      if (!state.project) {
+        showResult("请先选择或创建项目", false);
+        return;
+      }
+      try {
+        const schema = await schemaFor(state.type);
+        state.formValues = sampleFromSchema(schema);
+        state.editingId = null;
+        el("editor-title").textContent = "新建 · " + typeName(state.type) + "（必填模板）";
+        el("editor-status").textContent = "模板仅含必填字段";
+        renderForm();
+        renderEntities();
+        showResult("已插入必填模板；请补全内容后保存", true);
+      } catch (err) {
+        showResult("模板生成失败：" + err.message, false);
+      }
+    });
+    el("apply-json").addEventListener("click", applyJson);
     el("refresh-entities").addEventListener("click", () => loadEntities().catch((err) => showResult(err.message, false)));
     el("save-entity").addEventListener("click", saveEntity);
     el("delete-entity").addEventListener("click", deleteEntity);
@@ -627,6 +1272,8 @@
       state.domain = await api("/api/domain");
       renderDomainHint();
       renderTabs();
+      await schemaFor(state.type);
+      renderForm();
       await loadProjects();
     } catch (err) {
       el("health").textContent = "启动失败：" + err.message;

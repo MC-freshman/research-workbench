@@ -55,7 +55,14 @@
               <strong id="editor-title">实体编辑器</strong>
               <span class="meta" id="editor-status"></span>
             </div>
-            <textarea id="editor" spellcheck="false" placeholder="选择或新建实体后在此编辑 JSON"></textarea>
+            <form id="entity-form" class="entity-form" autocomplete="off"></form>
+            <details id="raw-json" class="raw-json">
+              <summary>原始 JSON（高级）</summary>
+              <textarea id="editor" spellcheck="false" placeholder="表单内容会同步到这里；也可粘贴 JSON 后点「应用到表单」"></textarea>
+              <div class="toolbar">
+                <button id="apply-json" class="secondary">应用 JSON → 表单</button>
+              </div>
+            </details>
             <div class="toolbar">
               <button id="save-entity">校验并保存</button>
               <button id="delete-entity" class="danger">删除</button>
@@ -120,8 +127,8 @@
 
       <section class="panel" id="empty-panel">
         <h2>开始</h2>
-        <p>左侧创建或选择一个项目；进入后按实体类型读写标准契约（source / paper / claim / evidence_span / gap / candidate / experiment / decision）。</p>
-        <p class="hint">M1 只做骨架与契约：不联网、不调用模型；外部 API 在 M2 接入。</p>
+        <p>左侧创建或选择一个项目；进入后按实体类型读写标准契约：证据来源、论文、主张、证据片段、研究空白、候选研究点、实验、决策。</p>
+        <p class="hint">表单编辑默认开启，字段校验失败会标红提示；原始 JSON 收在「原始 JSON（高级）」折叠面板里。M1 只做骨架与契约：不联网、不调用模型；外部 API 在 M2 接入。</p>
       </section>
     </main>
   </div>

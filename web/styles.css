@@ -201,3 +201,55 @@ button.mini { font-size: 11px; padding: 4px 8px; }
   .flow-grid { grid-template-columns: 1fr; }
   .report-area { grid-template-columns: 1fr; }
 }
+
+/* ---------- 表单编辑器 ---------- */
+.entity-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 600px;
+  overflow: auto;
+  padding: 2px 2px 4px;
+}
+.entity-form .form-empty { color: var(--muted); font-size: 12px; padding: 18px 0; }
+
+.form-row { display: flex; flex-direction: column; gap: 4px; }
+.form-label { font-size: 12px; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 4px; }
+.req { color: var(--danger); font-weight: 700; }
+.field-hint { font-size: 11px; color: var(--muted); }
+.field-msg { font-size: 11px; color: var(--danger); }
+.form-row.field-error input,
+.form-row.field-error textarea,
+.form-row.field-error select { border-color: var(--danger); background: #fef2f2; }
+.entity-sub.field-error { border-color: var(--danger); }
+.sub-card.field-error { border-color: var(--danger); }
+
+.entity-sub { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; margin: 0; }
+.entity-sub > legend { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 6px; }
+.stack-gap { display: flex; flex-direction: column; gap: 10px; }
+
+.sub-cards { display: flex; flex-direction: column; gap: 8px; }
+.sub-card {
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #fafbfc;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sub-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.form-inline { display: flex; gap: 8px; align-items: stretch; }
+.form-inline input, .form-inline select, .form-inline textarea { flex: 1; }
+
+.raw-json { margin-top: 8px; }
+.raw-json summary { cursor: pointer; font-size: 12px; color: var(--muted); user-select: none; }
+.raw-json[open] summary { margin-bottom: 8px; }
+#editor { min-height: 200px; max-height: 360px; }
