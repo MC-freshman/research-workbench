@@ -111,6 +111,17 @@ python run.py              # 启动工作台 http://127.0.0.1:8765/
 
 阶段二默认最多用 3 篇已解析论文做全文贡献比较，可用 `--fulltext-compare-limit` 调整；其余邻居仍按摘要比较并在差异表中标注 `compareLevel`。
 
+### 贡献结构检索（A1/A2/A4，默认关闭）
+
+默认仍是单检索式关键词匹配。启用后先把候选拆成 problem / method / innovation，再做五维概念扩展，最后按 purpose / mechanism / evaluation / application 四面重排：
+
+```powershell
+.\.venv\Scripts\python stage2.py --project prj-xxxxxxxx --gap gap-xxxxxxxx --search-v2 `
+    --max-queries 2 --search-per-dim 1
+```
+
+小流量默认值：最多 2 条检索式、每维 1 条扩展、只对前 12 条候选做 facet 重排，`--max-neighbors` 仍为 8。模型不可用或重排失败时，报告会写 `facet 重排：已降级（沿用来源轮转排序）`，不会静默当作已完成；本能力不改任何契约。
+
 ## 工作台：确认点与论文写作衔接
 
 `python run.py` 打开的页面包含：

@@ -7,7 +7,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import checkpoint
+from . import contribution as contribution_mod
 from . import neighbors as neighbor_search
+from . import query_expand
 from .adversarial import red_team
 from .candidates import build_candidate
 from .ccf import assess_ccf
@@ -137,7 +139,8 @@ def _decision(candidate, experiment, redteam, ccf):
 def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neighbors=8,
                authorize=False, experiment_script=None, timeout=120, model=None,
                data_dir=None, dry_run=False, run_id=None, resume=False,
-               fulltext_compare_limit=3, progress=None):
+               fulltext_compare_limit=3, search_v2=False, max_queries=2,
+               search_per_dim=1, progress=None):
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -174,8 +177,10 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
 
     plan = stage2_plan(project_id,
                        {"gapId": gap_id, "candidateId": candidate_id, "topic": topic,
-                        "maxNeighbors": int(max_neighbors)},
-                       need_candidate=not candidate_id)
+                        "maxNeighbors": int(max_neighbors),
+                        "searchV2": bool(search_v2), "maxQueries": int(max_queries)},
+                       need_candidate=not candidate_id, search_v2=bool(search_v2),
+                       max_queries=max_queries)
     plan_path = write_plan(store, project_id, plan)
     progress("计划已写入：" + plan_path.name)
     if dry_run:
@@ -254,6 +259,25 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
     if cp.get("neighbors"):
         neighbor_result = cp["neighbors"]
         progress("复用检查点中的最近邻结果：%d 条" % len(neighbor_result.get("neighbors") or []))
+    elif search_v2:
+        progress("贡献分解与概念扩展（小流量：最多 %d 条检索式）…" % int(max_queries))
+        contribution, usage = contribution_mod.decompose(
+            client_or_create(), candidate["payload"])
+        _add_usage(usage_total, usage)
+        queries, expand_degraded, expand_usage = query_expand.expand(
+            client_or_create(), contribution, domain.document,
+            per_dim=search_per_dim, max_queries=max_queries)
+        _add_usage(usage_total, expand_usage)
+        progress("检索式：%s" % "；".join(item["text"] for item in queries))
+        neighbor_result = neighbor_search.find_neighbors_v2(
+            contribution, max_neighbors=max_neighbors, client=client_or_create(),
+            domain_document=domain.document, max_queries=max_queries,
+            per_dim=search_per_dim, queries=queries, expand_degraded=expand_degraded)
+        _add_usage(usage_total, neighbor_result.get("rerankUsage") or {})
+        cp["contribution"] = contribution
+        cp["queries"] = neighbor_result["queries"]
+        cp["neighbors"] = neighbor_result
+        persist()
     else:
         progress("多源最近邻检索：" + search_query)
         neighbor_result = neighbor_search.find_neighbors(search_query, max_neighbors=max_neighbors)
@@ -382,6 +406,9 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         "experimentId": experiment["id"],
         "decisionId": decision["id"],
         "searchQuery": search_query,
+        "searchMode": "contribution-v2" if neighbor_result.get("searchV2") else "keyword",
+        "rerankStatus": neighbor_result.get("rerankStatus") or "not-run",
+        "queries": neighbor_result.get("queries") or [search_query],
         "sources": neighbor_result["sources"],
         "neighbors": neighbor_result["neighbors"],
         "fulltextCompared": sorted(fulltext),
@@ -489,6 +516,16 @@ def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
     lines += ["", "检索式：`%s`；邻居 %d 条%s" % (
         neighbor_result["query"], len(neighbor_result["neighbors"]),
         "（邻居数量不足）" if neighbor_result["insufficient"] else ""), ""]
+    if neighbor_result.get("searchV2"):
+        rerank = {"ok": "已完成", "degraded": "已降级（沿用来源轮转排序）",
+                  "not-run": "未运行"}.get(neighbor_result.get("rerankStatus"),
+                                            neighbor_result.get("rerankStatus"))
+        lines += ["检索模式：贡献结构匹配（problem / method / innovation + 四面 facet）；"
+                  "查询 %d 条；facet 重排：%s。" % (
+                      len(neighbor_result.get("queries") or []), rerank)]
+        if neighbor_result.get("expandDegraded"):
+            lines.append("概念扩展已降级：本次仅用原始检索式与领域静态同义词。")
+        lines.append("")
     unavailable = [row.get("source") for row in neighbor_result["sources"]
                    if row.get("status") not in ("ok",)]
     if unavailable:

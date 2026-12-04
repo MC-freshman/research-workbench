@@ -72,10 +72,12 @@ def stage1_plan(project_id, topic, query, max_papers, pages, max_chunks, use_llm
     )
 
 
-def stage2_plan(project_id, inputs, need_candidate):
+def stage2_plan(project_id, inputs, need_candidate, search_v2=False, max_queries=2):
     steps = [
         {"name": "多源最近邻检索", "source": "openalex/arxiv/semanticscholar/github",
-         "detail": "六源检索，不可用来源显式降级", "estimatedCalls": 0, "network": True},
+         "detail": ("贡献结构检索：最多 %d 条检索式，facet 重排" % int(max_queries))
+                   if search_v2 else "六源检索，不可用来源显式降级",
+         "estimatedCalls": 0, "network": True},
         {"name": "差异表", "source": None,
          "detail": "逐条比较并标注 compareLevel", "estimatedCalls": 1, "network": False},
         {"name": "对抗反证", "source": None,
@@ -89,6 +91,20 @@ def stage2_plan(project_id, inputs, need_candidate):
         steps.insert(0, {"name": "生成候选", "source": None,
                          "detail": "从空白生成候选研究点", "estimatedCalls": 1,
                          "network": False})
+    if search_v2:
+        search_index = next(index for index, step in enumerate(steps)
+                            if step["name"] == "多源最近邻检索")
+        steps[search_index:search_index] = [
+            {"name": "贡献三元组分解", "source": None,
+             "detail": "problem / method / innovation，失败显式降级",
+             "estimatedCalls": 1, "network": False},
+            {"name": "五维概念扩展", "source": None,
+             "detail": "静态同义词优先，LLM 补充；最多 %d 条检索式" % int(max_queries),
+             "estimatedCalls": 1, "network": False},
+            {"name": "facet 重排", "source": None,
+             "detail": "purpose / mechanism / evaluation / application 四面打分",
+             "estimatedCalls": 1, "network": False},
+        ]
     return build_plan(
         "stage2", project_id, inputs, steps,
         ["stage2-<ts>.md", "stage2-<ts>.json", "experiment（not-run）", "decision"],
