@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import arxiv, github, nvd, openalex, query_expand, semanticscholar
+from . import arxiv, citation, github, nvd, openalex, query_expand, semanticscholar
 
 FACET_WEIGHTS = {"purpose": 0.3, "mechanism": 0.3, "evaluation": 0.2, "application": 0.2}
 
@@ -330,9 +330,44 @@ def _facet_rerank(client, contribution, neighbors, limit):
     return scores, clamp, status, usage
 
 
+def _citation_record(work, seed_work_id):
+    return {
+        "source": "openalex", "sourceId": work.get("id"), "kind": "paper",
+        "title": work.get("title") or "", "year": work.get("year"),
+        "venue": work.get("venue") or "", "url": work.get("url"),
+        "doi": (work.get("doi") or "").replace("https://doi.org/", ""),
+        "abstract": (work.get("abstract") or "")[:1200], "tier": "metadata",
+        "matchedQuery": "citation:" + str(seed_work_id),
+        "matchedDimension": "citation",
+        "discoveredVia": work.get("discoveredVia") or "forward-citation",
+        "seedWorkId": work.get("seedWorkId") or seed_work_id,
+    }
+
+
+def _distance(row):
+    """按 facet 匹配模式分层；重排降级时无法判定，如实标 unknown。"""
+    if row.get("discoveredVia") == "input":
+        return "input"
+    breakdown = row.get("facetBreakdown") or {}
+    if not breakdown:
+        return "unknown"
+    purpose = float(breakdown.get("purpose") or 0)
+    mechanism = float(breakdown.get("mechanism") or 0)
+    evaluation = float(breakdown.get("evaluation") or 0)
+    application = float(breakdown.get("application") or 0)
+    if purpose >= 0.5 and mechanism >= 0.5:
+        return "near"
+    if mechanism >= 0.5:
+        return "far"
+    if application >= 0.5 or evaluation >= 0.5:
+        return "very-far"
+    return "unknown"
+
+
 def find_neighbors_v2(contribution, max_neighbors=8, client=None, domain_document=None,
                       max_queries=2, per_dim=1, rerank_limit=12, queries=None,
-                      expand_degraded=False):
+                      expand_degraded=False, citation_expansion=False,
+                      citation_seeds=2, citation_limit=10):
     """贡献结构匹配检索（A1/A2/A4）。
 
     小流量默认值：最多 2 条检索式、每维 1 条、只对前 12 条做 facet 重排。
@@ -342,7 +377,10 @@ def find_neighbors_v2(contribution, max_neighbors=8, client=None, domain_documen
     if not base:
         return {"query": "", "queries": [], "sources": [], "neighbors": [],
                 "insufficient": True, "searchV2": True, "rerankStatus": "not-run",
-                "clampCount": 0, "expandDegraded": True, "rerankUsage": {}}
+                "clampCount": 0, "expandDegraded": True, "rerankUsage": {},
+                "citationExpansion": {"hops": 0, "seedWorkIds": [],
+                                      "forwardCount": 0, "backwardCount": 0,
+                                      "degraded": False}}
     expand_usage = {}
     if queries is None:
         queries, expand_degraded, expand_usage = query_expand.expand(
@@ -358,10 +396,36 @@ def find_neighbors_v2(contribution, max_neighbors=8, client=None, domain_documen
         for record in found:
             record["matchedQuery"] = item.get("text")
             record["matchedDimension"] = item.get("dimension")
+            record["discoveredVia"] = "search"
         records.extend(found)
         source_rows.extend(rows)
 
     neighbors = _dedup(records)
+    citation_summary = {"hops": 0, "seedWorkIds": [], "forwardCount": 0,
+                        "backwardCount": 0, "degraded": False}
+    if citation_expansion:
+        seed_pool = _rotate(neighbors, max_neighbors)
+        seeds = [row for row in seed_pool
+                 if row.get("source") == "openalex" and row.get("sourceId")
+                 and row.get("kind") == "paper"][:max(0, int(citation_seeds))]
+        extra = []
+        for seed in seeds:
+            work_id = seed.get("sourceId")
+            citation_summary["seedWorkIds"].append(work_id)
+            for kind, function in (("forward", citation.forward_citations),
+                                   ("backward", citation.backward_references)):
+                try:
+                    payload = function(work_id, limit=citation_limit)
+                except Exception:  # noqa: BLE001 - 引文扩展失败不阻断检索
+                    citation_summary["degraded"] = True
+                    continue
+                works = payload.get("works") or []
+                citation_summary[kind + "Count"] += len(works)
+                extra.extend(_citation_record(work, work_id) for work in works)
+        if seeds:
+            citation_summary["hops"] = 1
+        neighbors = _dedup(neighbors + extra)
+
     ordered = _rotate(neighbors, max_neighbors)
     for index, row in enumerate(ordered, 1):
         row["neighborId"] = "nb-%02d" % index
@@ -375,6 +439,7 @@ def find_neighbors_v2(contribution, max_neighbors=8, client=None, domain_documen
         row["facetScore"] = score.get("score", 0.0)
         row["facetBreakdown"] = score.get("breakdown") or {}
         row["expandDimensions"] = row.get("matchedDimension") or ""
+        row["distance"] = _distance(row)
     for index, row in enumerate(selected, 1):
         row["neighborId"] = "nb-%02d" % index
     return {
@@ -390,4 +455,5 @@ def find_neighbors_v2(contribution, max_neighbors=8, client=None, domain_documen
         "expandDegraded": bool(expand_degraded),
         "expandUsage": expand_usage,
         "rerankUsage": rerank_usage,
+        "citationExpansion": citation_summary,
     }

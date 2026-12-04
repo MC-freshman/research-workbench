@@ -72,7 +72,8 @@ def stage1_plan(project_id, topic, query, max_papers, pages, max_chunks, use_llm
     )
 
 
-def stage2_plan(project_id, inputs, need_candidate, search_v2=False, max_queries=2):
+def stage2_plan(project_id, inputs, need_candidate, search_v2=False, max_queries=2,
+                citation_expansion=False):
     steps = [
         {"name": "多源最近邻检索", "source": "openalex/arxiv/semanticscholar/github",
          "detail": ("贡献结构检索：最多 %d 条检索式，facet 重排" % int(max_queries))
@@ -105,6 +106,13 @@ def stage2_plan(project_id, inputs, need_candidate, search_v2=False, max_queries
              "detail": "purpose / mechanism / evaluation / application 四面打分",
              "estimatedCalls": 1, "network": False},
         ]
+    if citation_expansion:
+        search_index = next(index for index, step in enumerate(steps)
+                            if step["name"] == "多源最近邻检索")
+        steps.insert(search_index + 1, {
+            "name": "引文网络一跳扩展", "source": "openalex",
+            "detail": "前向引用 + 后向参考；只做一跳，失败显式降级",
+            "estimatedCalls": 0, "network": True})
     return build_plan(
         "stage2", project_id, inputs, steps,
         ["stage2-<ts>.md", "stage2-<ts>.json", "experiment（not-run）", "decision"],

@@ -140,7 +140,8 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                authorize=False, experiment_script=None, timeout=120, model=None,
                data_dir=None, dry_run=False, run_id=None, resume=False,
                fulltext_compare_limit=3, search_v2=False, max_queries=2,
-               search_per_dim=1, progress=None):
+               search_per_dim=1, citation_expansion=False, citation_seeds=2,
+               progress=None):
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -180,7 +181,8 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                         "maxNeighbors": int(max_neighbors),
                         "searchV2": bool(search_v2), "maxQueries": int(max_queries)},
                        need_candidate=not candidate_id, search_v2=bool(search_v2),
-                       max_queries=max_queries)
+                       max_queries=max_queries,
+                       citation_expansion=bool(citation_expansion))
     plan_path = write_plan(store, project_id, plan)
     progress("计划已写入：" + plan_path.name)
     if dry_run:
@@ -272,7 +274,9 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         neighbor_result = neighbor_search.find_neighbors_v2(
             contribution, max_neighbors=max_neighbors, client=client_or_create(),
             domain_document=domain.document, max_queries=max_queries,
-            per_dim=search_per_dim, queries=queries, expand_degraded=expand_degraded)
+            per_dim=search_per_dim, queries=queries, expand_degraded=expand_degraded,
+            citation_expansion=bool(citation_expansion),
+            citation_seeds=citation_seeds)
         _add_usage(usage_total, neighbor_result.get("rerankUsage") or {})
         cp["contribution"] = contribution
         cp["queries"] = neighbor_result["queries"]
@@ -409,6 +413,14 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         "searchMode": "contribution-v2" if neighbor_result.get("searchV2") else "keyword",
         "rerankStatus": neighbor_result.get("rerankStatus") or "not-run",
         "queries": neighbor_result.get("queries") or [search_query],
+        "citationExpansion": neighbor_result.get("citationExpansion")
+                              or {"hops": 0, "seedWorkIds": [],
+                                  "forwardCount": 0, "backwardCount": 0,
+                                  "degraded": False},
+        "distances": ({level: sum(1 for row in neighbor_result["neighbors"]
+                                  if row.get("distance") == level)
+                       for level in ("input", "near", "far", "very-far", "unknown")}
+                      if neighbor_result.get("searchV2") else {}),
         "sources": neighbor_result["sources"],
         "neighbors": neighbor_result["neighbors"],
         "fulltextCompared": sorted(fulltext),
@@ -525,6 +537,22 @@ def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
                       len(neighbor_result.get("queries") or []), rerank)]
         if neighbor_result.get("expandDegraded"):
             lines.append("概念扩展已降级：本次仅用原始检索式与领域静态同义词。")
+        citation = neighbor_result.get("citationExpansion") or {}
+        if citation.get("hops"):
+            lines.append("引文扩展：一跳；种子 %d 个；前向 %d 条、后向 %d 条%s。" % (
+                len(citation.get("seedWorkIds") or []),
+                int(citation.get("forwardCount") or 0),
+                int(citation.get("backwardCount") or 0),
+                "；部分来源不可用，已降级" if citation.get("degraded") else ""))
+        elif neighbor_result.get("rerankStatus") is not None:
+            lines.append("引文扩展：本次未做（默认关闭）。")
+        distances = {}
+        for row in neighbor_result["neighbors"]:
+            distances[row.get("distance") or "unknown"] = \
+                distances.get(row.get("distance") or "unknown", 0) + 1
+        lines.append("距离分层：near %d / far %d / very-far %d / unknown %d。" % (
+            distances.get("near", 0), distances.get("far", 0),
+            distances.get("very-far", 0), distances.get("unknown", 0)))
         lines.append("")
     unavailable = [row.get("source") for row in neighbor_result["sources"]
                    if row.get("status") not in ("ok",)]

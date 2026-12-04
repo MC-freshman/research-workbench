@@ -37,6 +37,10 @@ def main(argv=None):
                         help="search-v2 最多使用几条检索式（小流量默认 2）")
     parser.add_argument("--search-per-dim", type=int, default=1,
                         help="search-v2 每个维度最多几条扩展查询")
+    parser.add_argument("--citation-expansion", action="store_true",
+                        help="启用引文网络一跳扩展（OpenAlex）；默认关闭")
+    parser.add_argument("--citation-seeds", type=int, default=2,
+                        help="引文扩展使用的种子论文数（小流量默认 2）")
     args = parser.parse_args(argv)
     try:
         summary = run_stage2(
@@ -47,6 +51,8 @@ def main(argv=None):
             fulltext_compare_limit=args.fulltext_compare_limit,
             search_v2=args.search_v2, max_queries=args.max_queries,
             search_per_dim=args.search_per_dim,
+            citation_expansion=args.citation_expansion,
+            citation_seeds=args.citation_seeds,
             run_id=args.run_id, resume=args.resume,
             progress=lambda message: print("[stage2] " + message, file=sys.stderr))
     except Exception as exc:  # noqa: BLE001
