@@ -1,0 +1,63 @@
+{
+ "ok": true,
+ "checkedAt": "2026-12-04T17:06:52Z",
+ "model": "glm-4-flash",
+ "usage": {
+  "completion_tokens": 329,
+  "prompt_tokens": 1175,
+  "total_tokens": 1504
+ },
+ "elapsed": 14.1,
+ "neighbors": 3,
+ "withFulltext": [
+  "nb-01",
+  "nb-02",
+  "nb-03"
+ ],
+ "digestChars": {
+  "nb-01": 635,
+  "nb-02": 719,
+  "nb-03": 699
+ },
+ "diff": {
+  "rows": [
+   {
+    "neighborId": "nb-01",
+    "title": "SoK: Trust-Authorization Mismatch in LLM Agent Interactions",
+    "source": "local-pdf",
+    "year": 2025,
+    "venue": "arXiv",
+    "risk": "medium",
+    "compareLevel": "fulltext",
+    "difference": "候选研究点关注LLM智能体框架在门控返回UNDECIDED时的行为，而相关工作关注LLM代理交互中的信任-授权不匹配问题。",
+    "evidence": "相关工作讨论了静态权限与代理运行时可信度的脱节，但未具体涉及门控返回UNDECIDED时的行为。"
+   },
+   {
+    "neighborId": "nb-02",
+    "title": "Agentic AI Security: Threats, Defenses, Evaluation, and Open Challenges",
+    "source": "local-pdf",
+    "year": 2026,
+    "venue": "IEEE Access",
+    "risk": "medium",
+    "compareLevel": "fulltext",
+    "difference": "候选研究点关注LLM智能体框架在门控返回UNDECIDED时的行为，而相关工作关注基于LLM的代理AI系统的安全威胁。",
+    "evidence": "相关工作讨论了代理AI系统在执行任务时的安全风险，但未具体涉及门控返回UNDECIDED时的行为。"
+   },
+   {
+    "neighborId": "nb-03",
+    "title": "VibeGuard: A Security Gate Framework for AI-Generated Code",
+    "source": "local-pdf",
+    "year": 2026,
+    "venue": "arXiv",
+    "risk": "medium",
+    "compareLevel": "fulltext",
+    "difference": "候选研究点关注LLM智能体框架在门控返回UNDECIDED时的行为，而相关工作关注AI生成代码的安全性。",
+    "evidence": "相关工作讨论了AI生成代码的安全漏洞，但未具体涉及门控返回UNDECIDED时的行为。"
+   }
+  ],
+  "overallRisk": "medium",
+  "compareLevel": "fulltext",
+  "raisedCount": 0,
+  "summary": "候选研究点与最近邻工作在主题上相关，但具体研究内容和方法存在差异，存在中等程度的撞题风险。"
+ }
+}
