@@ -117,16 +117,24 @@ def _venues(rows, catalog):
     return names[:2] or ["待研究者补填"]
 
 
+def _as_ids(value):
+    if value is None:
+        return []
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        raise RecombineError("INVALID_SELECTION", "purpose/mechanism 必须是 neighborId 数组")
+    return list(dict.fromkeys(str(item) for item in value if str(item).strip()))
+
+
 def recombine(pool, gap, purpose_ids=None, mechanism_ids=None, catalog=None):
     """按勾选的目的/机制邻居重组一个草案候选；三种模式与 Scideator 对齐。"""
     rows = [row for row in pool.get("neighbors") or [] if row.get("neighborId")]
     if not rows:
         raise RecombineError("NO_POOL", "没有阶段二最近邻池，无法重组候选")
     by_id = {row["neighborId"]: row for row in rows}
-    purpose_ids = list(dict.fromkeys(
-        str(item) for item in (purpose_ids or []) if str(item).strip()))
-    mechanism_ids = list(dict.fromkeys(
-        str(item) for item in (mechanism_ids or []) if str(item).strip()))
+    purpose_ids = _as_ids(purpose_ids)
+    mechanism_ids = _as_ids(mechanism_ids)
     unknown = sorted({item for item in purpose_ids + mechanism_ids if item not in by_id})
     if unknown:
         raise RecombineError("INVALID_SELECTION", "未知 neighborId：%s" % ", ".join(unknown))
