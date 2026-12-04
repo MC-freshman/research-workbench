@@ -8,7 +8,10 @@ from pathlib import Path
 
 from . import checkpoint
 from . import contribution as contribution_mod
+from . import coverage_matrix
+from . import metrics_v1
 from . import neighbors as neighbor_search
+from . import protocol
 from . import query_expand
 from .adversarial import red_team
 from .bridge import BridgeClient
@@ -124,11 +127,53 @@ def _fulltext_digests(store, project_id, neighbors, limit=3):
     return result
 
 
-def _decision(candidate, experiment, redteam, ccf):
+def _c1_established(gap):
+    payload = (gap or {}).get("payload") if isinstance(gap, dict) else None
+    payload = payload or (gap if isinstance(gap, dict) else {}) or {}
+    return (payload.get("status") in ("screened", "approved")
+            and bool(payload.get("protocolId"))
+            and bool(payload.get("screeningLogId")))
+
+
+def _metrics_rationale(metrics):
+    if not isinstance(metrics, dict):
+        return ""
+    parts = []
+    for row in (metrics.get("comparisons") or [])[:3]:
+        parts.append("%s/%s=%s（%s %s %s）" % (
+            row.get("metric"), row.get("arm"), row.get("observed"),
+            row.get("observed"), row.get("operator"), row.get("threshold")))
+    return "；".join(parts)
+
+
+def _decision(candidate, experiment, redteam, ccf, gap=None, metrics=None):
+    payload = experiment.get("payload") or experiment
+    result = payload.get("result") or {}
+    design = payload.get("design") or {}
+    prereg = design.get("prereg") if isinstance(design.get("prereg"), dict) else None
+    state = result.get("state")
     high = [item for item in (redteam.get("blocking") or []) if item.get("severity") == "high"]
-    state = (experiment.get("payload") or experiment)["result"]["state"]
     if high:
         return "stop", "存在高严重度阻断项：%s" % high[0].get("claim", "")
+    if prereg:
+        if state == "not-run":
+            return "augment", "最小实验未执行，先补实验再判断"
+        if state == "failed":
+            return "stop", "预登记实验执行失败：%s" % (result.get("summary") or "")
+        if not result.get("metricsPath") or not result.get("metricsSha256") or not result.get("hypothesis"):
+            return "stop", "预登记实验缺少 metrics.json 或假设状态，不能继续写作"
+        if result.get("hypothesis") != "supported":
+            detail = _metrics_rationale(metrics)
+            return "revise", "预登记指标未全部达标（hypothesis=%s）%s" % (
+                result.get("hypothesis"), ("：" + detail) if detail else "")
+        if gap is None or not _c1_established(gap):
+            return "augment", "C2 测量达标但 C1 未成立：gap 尚未通过检索协议门槛（status=%s）" % (
+                ((gap or {}).get("payload") or {}).get("status") if isinstance(gap, dict) else "缺失")
+        if ccf.get("rank") in ("below-B", "unknown"):
+            return "revise", "CCF 适配为 %s，创新增量或实验强度不足" % ccf.get("rank")
+        detail = _metrics_rationale(metrics)
+        return "proceed", "C1 已 screened 且预登记指标全部达标%s" % (
+            ("：" + detail) if detail else "")
     if state == "not-run":
         return "augment", "最小实验未执行，先补实验再判断"
     if state in ("failed", "negative"):
@@ -375,6 +420,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         cp["experimentId"] = experiment["id"]
         persist()
     warnings = list(cp.get("warnings") or [])
+    run_metrics = None
     if authorize and experiment_script and (experiment_payload.get("result") or {}).get("state") == "not-run":
         try:
             verify_authorization(experiment_payload, now_iso(), authorized_by="user:stage2")
@@ -393,6 +439,12 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
             "evidence": run["evidence"],
             "logsSha256": run.get("logsSha256"),
         }
+        if run.get("hypothesis"):
+            experiment_payload["result"]["hypothesis"] = run["hypothesis"]
+        if run.get("metricsPath"):
+            experiment_payload["result"]["metricsPath"] = str(run["metricsPath"])
+            experiment_payload["result"]["metricsSha256"] = run.get("metricsSha256")
+        run_metrics = run.get("metrics")
         _check(contracts, "experiment", experiment_payload)
         experiment = store.update_entity(project_id, "experiment", experiment["id"], experiment_payload)
         progress("实验结果：%s" % run["state"])
@@ -408,7 +460,10 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         verdict = decision["payload"]["verdict"]
         rationale = decision["payload"]["rationale"]
     else:
-        verdict, rationale = _decision(candidate, experiment, redteam, ccf_result)
+        if run_metrics is None:
+            run_metrics = _load_experiment_metrics(data_dir, project_id, experiment_payload)[0]
+        verdict, rationale = _decision(candidate, experiment, redteam, ccf_result,
+                                       gap=gap, metrics=run_metrics)
         approvals = ([{"by": "user:cli", "at": _now(), "scope": "stage2 experiment authorization"}]
                      if authorize else [])
         decision_payload = {
@@ -479,8 +534,10 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
             "阶段二结论不能替代完整论文实验与同行评审",
         ],
     }
+    evidence_sections = _c1_c2_sections(data_dir, project_id, gap, experiment)
     report = _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
-                              ccf_result, experiment, decision, warnings, catalog, usage_total)
+                              ccf_result, experiment, decision, warnings, catalog, usage_total,
+                              evidence_sections=evidence_sections)
     reports_dir = data_dir / project_id / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
     name = "stage2-%s.md" % _ts()
@@ -535,8 +592,88 @@ def _taxonomy_section(neighbor_result):
     return lines
 
 
+def _load_experiment_metrics(data_dir, project_id, experiment_payload):
+    result = (experiment_payload or {}).get("result") or {}
+    path = result.get("metricsPath")
+    if not path:
+        return None, "未提供 metricsPath"
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = Path(data_dir) / project_id / candidate
+    try:
+        return metrics_v1.read(candidate), None
+    except Exception as exc:  # noqa: BLE001 - 报告需要写清读取失败原因
+        return None, str(exc)
+
+
+def _c1_c2_sections(data_dir, project_id, gap, experiment):
+    gap_payload = (gap or {}).get("payload") or {}
+    lines = ["## C1 空白证据", "",
+             "- gap 状态：%s；检索协议：%s" % (
+                 gap_payload.get("status") or "未知",
+                 gap_payload.get("protocolId") or "未绑定"),
+             "- 筛查日志：%s" % (gap_payload.get("screeningLogId") or "未绑定")]
+    protocol_id = gap_payload.get("protocolId")
+    if not protocol_id:
+        lines.append("- C1 未成立：没有 search-protocol.json 与 screening-log.json，"
+                     "本报告不得称“已证明空白”。")
+    else:
+        try:
+            document = protocol.read_protocol(data_dir, project_id, protocol_id)
+            log = protocol.read_screening_log(data_dir, project_id, protocol_id)
+            sources = "、".join("%s=%s" % (row.get("id"), row.get("status"))
+                               for row in document.get("sources") or [])
+            lines.append("- 来源状态：%s" % (sources or "无"))
+            counts = log.get("counts") or {}
+            lines.append("- 筛查计数：identified %s / deduped %s / screened %s / eligible %s / included %s" % (
+                counts.get("identified"), counts.get("deduped"), counts.get("screened"),
+                counts.get("eligible"), counts.get("included")))
+        except Exception as exc:  # noqa: BLE001 - 缺文件时如实写失败
+            lines.append("- 检索协议或筛查日志不可回读：%s" % exc)
+        try:
+            matrix = coverage_matrix.read_coverage_matrix(data_dir, project_id, protocol_id)
+            parts = []
+            for dimension in matrix.get("dimensions") or []:
+                summary = (matrix.get("summary") or {}).get(dimension.get("id")) or {}
+                uncovered = summary.get("uncovered")
+                label = ("未检出" if uncovered is True
+                         else "有命中" if uncovered is False else "未知")
+                parts.append("%s=%s" % (dimension.get("id"), label))
+            lines.append("- 覆盖矩阵（%d 维）：%s" % (
+                len(matrix.get("dimensions") or []), "；".join(parts) or "无"))
+        except Exception as exc:  # noqa: BLE001
+            lines.append("- 覆盖矩阵不可回读：%s" % exc)
+    lines += ["", "## C2 测量证据", ""]
+    result = (experiment or {}).get("payload", {}).get("result") or {}
+    lines.append("- 执行状态：%s；假设：%s" % (
+        EXPERIMENT_STATE_CN.get(result.get("state"), result.get("state") or "未知"),
+        result.get("hypothesis") or "未给出"))
+    metrics, error = _load_experiment_metrics(data_dir, project_id,
+                                              (experiment or {}).get("payload") or {})
+    if not metrics:
+        lines.append("- C2 未成立：没有可回读的 metrics.json（%s）。" % (error or "缺失"))
+    else:
+        environment = metrics.get("environment") or {}
+        lines.append("- 环境：python %s；codeSha256 %s；dataSha256 %s" % (
+            environment.get("python"), environment.get("codeSha256"),
+            environment.get("dataSha256")))
+        lines.append("- 运行次数：%d；designSha256：%s" % (
+            len(metrics.get("runs") or []), metrics.get("designSha256")))
+        lines += ["", "| 指标 | 臂 | 观测 | 阈值 | 通过 |",
+                  "| --- | --- | --- | --- | --- |"]
+        for row in metrics.get("comparisons") or []:
+            lines.append("| %s | %s | %s | %s %s | %s |" % (
+                row.get("metric"), row.get("arm"), row.get("observed"),
+                row.get("operator"), row.get("threshold"),
+                "是" if row.get("passed") else "否"))
+        for item in metrics.get("limitations") or []:
+            lines.append("- 局限：%s" % item)
+    lines.append("")
+    return lines
+
+
 def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam, ccf_result,
-                     experiment, decision, warnings, catalog, usage):
+                     experiment, decision, warnings, catalog, usage, evidence_sections=None):
     experiment_state = experiment["payload"]["result"]["state"]
     verdict = decision["payload"]["verdict"]
     lines = [
@@ -628,6 +765,7 @@ def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
               "- 目标 venue：%s" % "、".join(ccf_result["venues"]),
               "- 理由：%s" % ccf_result["rationale"],
               "- 短板：%s" % "；".join(ccf_result["shortfalls"]), ""]
+    lines += evidence_sections or []
     lines += ["## 最小实验", "",
               "- 基线：%s" % experiment["payload"]["design"]["baseline"],
               "- 处理：%s" % experiment["payload"]["design"]["treatment"],

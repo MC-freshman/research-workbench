@@ -143,6 +143,19 @@ def build_handoff(store, project_id, decision_id=None):
         caveats.append("存在未绑定证据片段的主张：%s" % ",".join(claims_without_span[:5]))
     if any(row["fullTextStatus"] != "parsed" for row in papers_out):
         caveats.append("存在仅元数据论文，引用其结论前需补全文")
+    gap_payload = gap["payload"]
+    c1_established = (gap_payload.get("status") in ("screened", "approved")
+                      and bool(gap_payload.get("protocolId"))
+                      and bool(gap_payload.get("screeningLogId")))
+    experiment_result = experiment["payload"].get("result") or {}
+    c2_established = (bool(experiment_result.get("metricsPath"))
+                      and experiment_result.get("hypothesis") == "supported")
+    if not c1_established:
+        caveats.append("C1 未成立：gap 未绑定检索协议/筛查日志或未达 screened，"
+                       "不能表述为“已证明空白”")
+    if not c2_established:
+        caveats.append("C2 未成立：缺少可回读的 metrics.json 或假设未达 supported，"
+                       "测量证据不足以支撑继续写作")
 
     bundle = {
         "schema": SCHEMA,
@@ -165,6 +178,9 @@ def build_handoff(store, project_id, decision_id=None):
             "papers": len(papers_out),
             "metadataOnlyPapers": sum(1 for row in papers_out if row["fullTextStatus"] != "parsed"),
             "experimentState": state,
+            "c1Established": c1_established,
+            "c2Established": c2_established,
+            "hypothesis": experiment_result.get("hypothesis"),
             "ccfRank": ccf.get("rank"),
             "ccfProvisional": True,
         },

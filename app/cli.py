@@ -201,8 +201,12 @@ def main(argv=None):
             except PreregError as exc:
                 _print({"error": {"code": exc.code, "message": exc.message}})
                 return 2
-            run = runner.run_experiment(api.store.project_dir(args.project), args.script,
-                                        True, args.timeout)
+            run = runner.run_experiment(
+                api.store.project_dir(args.project), args.script, True, args.timeout,
+                design=experiment["payload"].get("design"),
+                experiment_id=args.experiment_id,
+                design_sha256=((experiment["payload"].get("design") or {}).get("prereg") or {}
+                               ).get("designSha256"))
             payload = dict(experiment["payload"])
             payload["sandbox"] = run["sandbox"]
             result = {"state": run["state"], "summary": (args.summary or run["summary"])[:2000]}
@@ -210,6 +214,11 @@ def main(argv=None):
                 result["evidence"] = [str(item)[:500] for item in run["evidence"]]
             if run.get("logsSha256"):
                 result["logsSha256"] = run["logsSha256"]
+            if run.get("hypothesis"):
+                result["hypothesis"] = run["hypothesis"]
+            if run.get("metricsPath"):
+                result["metricsPath"] = str(run["metricsPath"])
+                result["metricsSha256"] = run.get("metricsSha256")
             payload["result"] = result
             errors = api.contracts.validate("experiment", payload)
             if errors:
@@ -227,6 +236,9 @@ def main(argv=None):
                     "summary": result["summary"], "exitCode": run.get("exitCode"),
                     "durationSeconds": run.get("durationSeconds"),
                     "logsSha256": run.get("logsSha256"), "runDir": run.get("runDir"),
+                    "hypothesis": result.get("hypothesis"),
+                    "metricsPath": result.get("metricsPath"),
+                    "metricsSha256": result.get("metricsSha256"),
                     "evidence": result.get("evidence")})
             return 0
         if args.command == "audit":

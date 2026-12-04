@@ -357,11 +357,23 @@ class Api:
             if not experiment_id:
                 raise HttpError(409, "CONFLICT", "决策未绑定实验，不能确认继续写作")
             experiment = self.store.get_entity(project_id, "experiment", experiment_id)
-            experiment_state = (experiment["payload"].get("result") or {}).get("state")
+            experiment_payload = experiment["payload"]
+            result = experiment_payload.get("result") or {}
+            experiment_state = result.get("state")
             if experiment_state == "not-run":
                 raise HttpError(409, "CONFLICT",
                                 "实验 %s 未执行（not-run），不能确认继续写作；先授权并运行最小实验"
                                 % experiment_id)
+            design = experiment_payload.get("design") or {}
+            if isinstance(design.get("prereg"), dict) and design["prereg"]:
+                if not result.get("metricsPath") or not result.get("metricsSha256"):
+                    raise HttpError(409, "CONFLICT",
+                                    "实验 %s 缺少 metrics.json 或哈希，不能确认继续写作"
+                                    % experiment_id)
+                if result.get("hypothesis") != "supported":
+                    raise HttpError(409, "CONFLICT",
+                                    "实验 %s 的假设状态为 %s，主指标未全部达标，不能 proceed"
+                                    % (experiment_id, result.get("hypothesis") or "缺失"))
         payload["verdict"] = verdict
         approvals = list(payload.get("approvals") or [])
         scope = "人工确认继续写作" if verdict == "proceed" else "人工确认：" + verdict

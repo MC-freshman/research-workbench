@@ -83,6 +83,11 @@ class M4ApiTests(unittest.TestCase):
         }
 
     def experiment_payload(self, candidate_id, state="not-run"):
+        result = {"state": state, "summary": "测试状态：" + state}
+        if state != "not-run":
+            result.update({"hypothesis": "supported",
+                           "metricsPath": "experiments/run-test/metrics.json",
+                           "metricsSha256": "c" * 64})
         return {
             "candidateId": candidate_id,
             "design": {"baseline": "无约束基线", "treatment": "来源约束",
@@ -91,7 +96,7 @@ class M4ApiTests(unittest.TestCase):
                         "permissions": "read-only project copy",
                         "authorizedBy": "user:test" if state != "not-run" else "none",
                         "authorizedAt": ACCESSED},
-            "result": {"state": state, "summary": "测试状态：" + state},
+            "result": result,
         }
 
     def decision_payload(self, candidate_id, experiment_id, verdict="augment"):
@@ -210,6 +215,23 @@ class M4ApiTests(unittest.TestCase):
         self.assertEqual(payload["experimentState"], "passed")
         approvals = payload["decision"]["payload"]["approvals"]
         self.assertEqual(approvals[-1]["by"], "user:workbench")
+
+    def test_decision_confirmation_blocks_prereg_without_metrics(self):
+        project_id = self.new_project("决策确认-缺指标")
+        gap = self.create(project_id, "gap", self.gap_payload())
+        candidate = self.create(project_id, "candidate", self.candidate_payload(gap["id"]))
+        payload = self.experiment_payload(candidate["id"], state="passed")
+        payload["result"].pop("hypothesis")
+        payload["result"].pop("metricsPath")
+        payload["result"].pop("metricsSha256")
+        experiment = self.create(project_id, "experiment", payload)
+        decision = self.create(project_id, "decision",
+                               self.decision_payload(candidate["id"], experiment["id"]))
+        status, body = self.request(
+            "POST", "/api/projects/%s/confirmations/decision" % project_id,
+            {"decisionId": decision["id"], "verdict": "proceed"})
+        self.assertEqual(status, 409, body)
+        self.assertEqual(body["error"]["code"], "CONFLICT")
 
     def test_handoff_requires_proceed_then_writes_bundle(self):
         project_id = self.new_project("论文交接")
