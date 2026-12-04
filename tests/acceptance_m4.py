@@ -70,6 +70,10 @@ def candidate_payload(gap_id):
 
 
 def experiment_payload(candidate_id, state):
+    result = {"state": state, "summary": "验收状态：" + state}
+    if state != "not-run":
+        result.update({"hypothesis": "supported", "metricsPath": "metrics.json",
+                       "metricsSha256": "c" * 64})
     return {
         "candidateId": candidate_id,
         "design": {"baseline": "无约束基线", "treatment": "来源约束", "metrics": ["攻击成功率"],
@@ -78,7 +82,7 @@ def experiment_payload(candidate_id, state):
                     "permissions": "read-only project copy",
                     "authorizedBy": "user:test" if state != "not-run" else "none",
                     "authorizedAt": ACCESSED},
-        "result": {"state": state, "summary": "验收状态：" + state},
+        "result": result,
     }
 
 

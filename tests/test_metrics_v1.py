@@ -84,6 +84,30 @@ class MetricsUnitTests(unittest.TestCase):
         errors = metrics_v1.validate(document, SPECS, "b" * 64)
         self.assertTrue(any("dataSha256" in err["path"] for err in errors))
 
+    def test_differential_deterministic(self):
+        document = metrics_v1.build_document(
+            "exp-00000000", "b" * 64, "2026-12-04T00:00:00Z",
+            "2026-12-04T00:01:00Z", ENV, runs(), SPECS, deterministic=True)
+        result = metrics_v1.differential(document["aggregates"], deterministic=True,
+                                         arm_order=["strict", "productive"])
+        self.assertEqual(result["method"], "exact-deterministic")
+        row = next(item for item in result["rows"] if item["metric"] == "fail_open_rate")
+        self.assertEqual(row["difference"], 1.0)
+        self.assertEqual(row["conclusion"], "different")
+        self.assertIsNone(row["p"])
+        core = next(item for item in result["rows"] if item["metric"] == "core_checks_passed")
+        self.assertEqual(core["conclusion"], "same")
+
+    def test_differential_no_conclusion_for_small_random_sample(self):
+        document = metrics_v1.build_document(
+            "exp-00000000", "b" * 64, "2026-12-04T00:00:00Z",
+            "2026-12-04T00:01:00Z", ENV, runs(), SPECS, deterministic=False)
+        result = metrics_v1.differential(document["aggregates"], deterministic=False)
+        self.assertTrue(result["rows"])
+        for row in result["rows"]:
+            self.assertEqual(row["method"], "none-insufficient-sample")
+            self.assertEqual(row["conclusion"], "no-conclusion")
+
     def test_read_roundtrip(self):
         document = metrics_v1.build_document(
             "exp-00000000", "b" * 64, "2026-12-04T00:00:00Z",

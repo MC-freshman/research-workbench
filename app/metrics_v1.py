@@ -201,6 +201,56 @@ def validate(document, metric_specs=None, design_sha256=None):
     return errors
 
 
+def differential(aggregates, deterministic=False, arm_order=None,
+                 min_n_for_inference=10):
+    """按预登记方式给出分臂差异结论。
+
+    确定性实验：差异是精确值，n 次重复只用于一致性验证，不作抽样推断。
+    非确定性实验：样本量不足或未预登记检验方法时，明确写"不下结论"。
+    """
+    rows = []
+    for metric in sorted(aggregates or {}):
+        arms = aggregates.get(metric)
+        if not isinstance(arms, dict) or len(arms) != 2:
+            continue
+        names = list(arm_order) if arm_order and all(
+            arm in arms for arm in arm_order) and len(arm_order) == 2 else sorted(arms)
+        left, right = names
+        counts = {arm: int(arms[arm].get("n") or 0) for arm in names}
+        means = {arm: arms[arm].get("mean") for arm in names}
+        sds = {arm: arms[arm].get("sd") for arm in names}
+        difference = round(float(means[right]) - float(means[left]), 6)
+        row = {"metric": metric, "arms": names, "means": means, "sd": sds,
+               "n": counts, "difference": difference, "p": None}
+        if deterministic:
+            row["method"] = "exact-deterministic"
+            row["conclusion"] = "different" if abs(difference) > 0 else "same"
+            row["note"] = ("确定性输出：差异为精确值；重复仅验证一致性，"
+                           "不作抽样推断，也不外推到总体。")
+        elif min(counts.values()) < min_n_for_inference:
+            row["method"] = "none-insufficient-sample"
+            row["conclusion"] = "no-conclusion"
+            row["note"] = ("最小臂样本 n=%d < %d，样本量不足，不下结论。"
+                           % (min(counts.values()), min_n_for_inference))
+        else:
+            row["method"] = "none-unimplemented"
+            row["conclusion"] = "no-conclusion"
+            row["note"] = ("非确定性样本达到 n=%d，但本版本未实现 Welch/bootstrap，"
+                           "不得下结论。" % min(counts.values()))
+        rows.append(row)
+    return {
+        "method": "exact-deterministic" if deterministic else "none",
+        "deterministic": bool(deterministic),
+        "rows": rows,
+        "limitations": [
+            "确定性实验的差异是固定证据包上的精确值，不代表抽样总体。",
+            "不做 p 值/效应量；n 次重复用于哈希一致性，不是统计重复。",
+        ] if deterministic else [
+            "非确定性实验在当前样本量下不给出显著性结论。",
+        ],
+    }
+
+
 def read(path):
     try:
         with open(path, encoding="utf-8-sig") as stream:
