@@ -26,13 +26,14 @@ def main(argv=None):
     parser.add_argument("--authorize-experiment", action="store_true")
     parser.add_argument("--experiment-script", default=None)
     parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--dry-run", action="store_true", help="只写计划，不检索、不建实体")
     args = parser.parse_args(argv)
     try:
         summary = run_stage2(
             args.project, gap_id=args.gap, candidate_id=args.candidate, topic=args.topic,
             max_neighbors=args.max_neighbors, authorize=args.authorize_experiment,
             experiment_script=args.experiment_script, timeout=args.timeout,
-            model=args.model, data_dir=args.data_dir,
+            model=args.model, data_dir=args.data_dir, dry_run=args.dry_run,
             progress=lambda message: print("[stage2] " + message, file=sys.stderr))
     except Exception as exc:  # noqa: BLE001
         print(json.dumps({"stage": "stage2", "ok": False,

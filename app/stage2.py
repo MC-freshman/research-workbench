@@ -15,6 +15,7 @@ from .diff import build_diff_table
 from .domain import DomainProfile
 from .experiment_design import design_experiment
 from .llm import ChatClient
+from .plan import stage2_plan, write_plan
 from .runner import ISOLATION, PERMISSIONS, run_experiment
 from .store import ProjectStore
 
@@ -75,18 +76,21 @@ def _decision(candidate, experiment, redteam, ccf):
 
 def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neighbors=8,
                authorize=False, experiment_script=None, timeout=120, model=None,
-               data_dir=None, progress=None):
+               data_dir=None, dry_run=False, progress=None):
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
     domain = DomainProfile.load(ROOT / "domain" / "security-agent.json")
     store = ProjectStore(data_dir, contracts)
     store.get_project(project_id)
-    client = ChatClient(model=model)
     catalog = domain.summary()["catalog"]
     catalog["venues"] = domain.venue_catalog().get("venues", [])
     usage_total = {}
+    client = None
 
+    gap = None
+    gap_payload = None
+    candidate = None
     if gap_id:
         gap = store.get_entity(project_id, "gap", gap_id)
     elif candidate_id:
@@ -104,10 +108,23 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
             "status": "candidate",
             "notes": "阶段二直接输入主题；未经阶段一覆盖分析。",
         }
-        _check(contracts, "gap", gap_payload)
-        gap = store.create_entity(project_id, "gap", gap_payload)
     else:
         raise Stage2Error("need --gap, --candidate or --topic")
+
+    plan = stage2_plan(project_id,
+                       {"gapId": gap_id, "candidateId": candidate_id, "topic": topic,
+                        "maxNeighbors": int(max_neighbors)},
+                       need_candidate=not candidate_id)
+    plan_path = write_plan(store, project_id, plan)
+    progress("计划已写入：" + plan_path.name)
+    if dry_run:
+        return {"ok": True, "status": "dry-run", "stage": "stage2", "projectId": project_id,
+                "planPath": str(plan_path), "plan": plan}
+
+    if gap is None:
+        _check(contracts, "gap", gap_payload)
+        gap = store.create_entity(project_id, "gap", gap_payload)
+    client = ChatClient(model=model)
 
     if candidate_id:
         candidate = store.get_entity(project_id, "candidate", candidate_id)
@@ -211,6 +228,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         "decision": {"id": decision["id"], "verdict": verdict, "rationale": rationale},
         "usage": usage_total,
         "warnings": warnings,
+        "planPath": str(plan_path),
         "caveats": [
             "Semantic Scholar 当前状态见 sources；不可用时不参与结论",
             "NVD 未接入，生产漏洞证据缺失",

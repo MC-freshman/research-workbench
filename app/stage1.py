@@ -18,6 +18,7 @@ from .domain import DomainProfile
 from .extract import extract_claims
 from .llm import ChatClient
 from .pdftext import PdfError, chunk_pages, extract_pages
+from .plan import stage1_plan, write_plan
 from .store import ProjectStore
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,7 +41,7 @@ def _sha256_file(path):
 
 
 def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=10,
-        max_chunks=4, use_llm=True, progress=None):
+        max_chunks=4, use_llm=True, dry_run=False, progress=None):
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -52,13 +53,22 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
     if len(topic) < 3:
         raise Stage1Error("topic is required")
 
+    categories = domain.document.get("arxivCategories")
+    query = arxiv.build_query(topic, categories)
+    plan = stage1_plan(project_id, topic, query, max_papers, page_limit, max_chunks, use_llm)
+    plan_path = write_plan(store, project_id, plan)
+    progress("计划已写入：" + plan_path.name)
+    if dry_run:
+        return {"ok": True, "status": "dry-run", "stage": "stage1", "projectId": project_id,
+                "planPath": str(plan_path), "plan": plan}
+
     client = None
     if use_llm:
         client = ChatClient(model=model)
 
     progress("检索 arXiv：" + topic)
     search = arxiv.search(topic, max_results=max(1, int(max_papers)),
-                          categories=domain.document.get("arxivCategories"))
+                          categories=categories)
     entries = search["entries"][:max_papers]
     if not entries:
         raise Stage1Error("arXiv returned no results for: " + topic)
@@ -219,6 +229,7 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         "extraction": {**extraction, "complianceRate": compliance_rate},
         "warnings": warnings,
         "usage": usage_total,
+        "planPath": str(plan_path),
         "reportPath": str(report_path),
         "caveats": ["数据源仅 arXiv 预印本，不满足 CCF-A 输入门槛",
                     "CCF 目录为种子子集（catalog-incomplete）",
