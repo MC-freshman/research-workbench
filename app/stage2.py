@@ -6,6 +6,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import checkpoint
 from . import neighbors as neighbor_search
 from .adversarial import red_team
 from .candidates import build_candidate
@@ -76,7 +77,7 @@ def _decision(candidate, experiment, redteam, ccf):
 
 def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neighbors=8,
                authorize=False, experiment_script=None, timeout=120, model=None,
-               data_dir=None, dry_run=False, progress=None):
+               data_dir=None, dry_run=False, run_id=None, resume=False, progress=None):
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -121,54 +122,140 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         return {"ok": True, "status": "dry-run", "stage": "stage2", "projectId": project_id,
                 "planPath": str(plan_path), "plan": plan}
 
+    resumed = False
+    cp = None
+    if resume:
+        cp = (checkpoint.load(store, project_id, run_id, "stage2")
+              if run_id else checkpoint.latest_incomplete(store, project_id, "stage2"))
+        if cp is None:
+            raise Stage2Error("no incomplete stage2 run to resume")
+        run_id = cp["runId"]
+        resumed = True
+        progress("续跑检查点：" + run_id)
+        if gap is None and cp.get("gapId"):
+            try:
+                gap = store.get_entity(project_id, "gap", cp["gapId"])
+                gap_payload = None
+            except Exception:  # noqa: BLE001
+                pass
+        if candidate is None and cp.get("candidateId"):
+            try:
+                candidate = store.get_entity(project_id, "candidate", cp["candidateId"])
+                if gap is None:
+                    gap = store.get_entity(project_id, "gap", candidate["payload"]["gapId"])
+            except Exception:  # noqa: BLE001
+                candidate = None
+    else:
+        run_id = run_id or checkpoint.new_run_id("stage2")
+        cp = {"stage": "stage2", "runId": run_id, "projectId": project_id,
+              "createdAt": _now(), "complete": False, "inputs": {
+                  "gapId": gap_id, "candidateId": candidate_id, "topic": topic},
+              "usage": usage_total, "warnings": []}
+
     if gap is None:
         _check(contracts, "gap", gap_payload)
         gap = store.create_entity(project_id, "gap", gap_payload)
-    client = ChatClient(model=model)
+    cp["gapId"] = gap["id"]
 
-    if candidate_id:
+    def persist():
+        cp["usage"] = usage_total
+        checkpoint.save(store, project_id, cp)
+
+    def client_or_create():
+        nonlocal client
+        if client is None:
+            client = ChatClient(model=model)
+        return client
+
+    search_query = cp.get("searchQuery") or ""
+
+    if candidate is not None:
+        if not search_query:
+            search_query = _search_query_from(candidate)
+        progress("复用候选：" + candidate["id"])
+    elif candidate_id:
         candidate = store.get_entity(project_id, "candidate", candidate_id)
         search_query = _search_query_from(candidate)
+        cp["candidateId"] = candidate["id"]
+        cp["searchQuery"] = search_query
+        persist()
         progress("复用候选：" + candidate["id"])
     else:
         progress("生成候选…")
-        candidate_payload, search_query, usage = build_candidate(client, gap, catalog)
+        candidate_payload, search_query, usage = build_candidate(client_or_create(), gap, catalog)
         candidate_payload["gapId"] = gap["id"]
         _check(contracts, "candidate", candidate_payload)
         candidate = store.create_entity(project_id, "candidate", candidate_payload)
         _add_usage(usage_total, usage)
+        cp["candidateId"] = candidate["id"]
+        cp["searchQuery"] = search_query
+        persist()
 
-    progress("多源最近邻检索：" + search_query)
-    neighbor_result = neighbor_search.find_neighbors(search_query, max_neighbors=max_neighbors)
+    if cp.get("neighbors"):
+        neighbor_result = cp["neighbors"]
+        progress("复用检查点中的最近邻结果：%d 条" % len(neighbor_result.get("neighbors") or []))
+    else:
+        progress("多源最近邻检索：" + search_query)
+        neighbor_result = neighbor_search.find_neighbors(search_query, max_neighbors=max_neighbors)
+        cp["neighbors"] = neighbor_result
+        persist()
     progress("最近邻 %d 条；来源状态：%s" % (
         len(neighbor_result["neighbors"]),
         ", ".join("%s=%s" % (row["source"], row["status"]) for row in neighbor_result["sources"])))
 
-    diff, usage = build_diff_table(client, candidate["payload"], neighbor_result["neighbors"])
-    _add_usage(usage_total, usage)
+    if cp.get("diff"):
+        diff = cp["diff"]
+    else:
+        diff, usage = build_diff_table(client_or_create(), candidate["payload"], neighbor_result["neighbors"])
+        _add_usage(usage_total, usage)
+        cp["diff"] = diff
+        persist()
 
-    redteam, usage = red_team(client, candidate["payload"], neighbor_result["neighbors"], diff)
-    _add_usage(usage_total, usage)
+    if cp.get("redteam"):
+        redteam = cp["redteam"]
+    else:
+        redteam, usage = red_team(client_or_create(), candidate["payload"], neighbor_result["neighbors"], diff)
+        _add_usage(usage_total, usage)
+        cp["redteam"] = redteam
+        persist()
 
-    ccf_result, usage = assess_ccf(client, candidate["payload"], diff, redteam, catalog)
-    _add_usage(usage_total, usage)
+    if cp.get("ccf"):
+        ccf_result = cp["ccf"]
+    else:
+        ccf_result, usage = assess_ccf(client_or_create(), candidate["payload"], diff, redteam, catalog)
+        _add_usage(usage_total, usage)
+        cp["ccf"] = ccf_result
+        persist()
 
-    design, design_notes, usage = design_experiment(client, candidate["payload"], ccf_result)
-    _add_usage(usage_total, usage)
+    if cp.get("design"):
+        design = cp["design"]
+        design_notes = cp.get("designNotes") or ""
+    else:
+        design, design_notes, usage = design_experiment(client_or_create(), candidate["payload"], ccf_result)
+        _add_usage(usage_total, usage)
+        cp["design"] = design
+        cp["designNotes"] = design_notes
+        persist()
 
-    sandbox = {"isolation": ISOLATION, "permissions": PERMISSIONS,
-               "authorizedBy": "none", "authorizedAt": _now()}
-    experiment_payload = {
-        "candidateId": candidate["id"],
-        "design": design,
-        "sandbox": sandbox,
-        "result": {"state": "not-run", "summary": "未授权：默认不执行实验"},
-        "notes": design_notes[:2000],
-    }
-    _check(contracts, "experiment", experiment_payload)
-    experiment = store.create_entity(project_id, "experiment", experiment_payload)
-    warnings = []
-    if authorize and experiment_script:
+    if cp.get("experimentId"):
+        experiment = store.get_entity(project_id, "experiment", cp["experimentId"])
+        experiment_payload = dict(experiment["payload"])
+    else:
+        sandbox = {"isolation": ISOLATION, "permissions": PERMISSIONS,
+                   "authorizedBy": "none", "authorizedAt": _now()}
+        experiment_payload = {
+            "candidateId": candidate["id"],
+            "design": design,
+            "sandbox": sandbox,
+            "result": {"state": "not-run", "summary": "未授权：默认不执行实验"},
+            "notes": design_notes[:2000],
+        }
+        _check(contracts, "experiment", experiment_payload)
+        experiment = store.create_entity(project_id, "experiment", experiment_payload)
+        cp["experimentId"] = experiment["id"]
+        persist()
+    warnings = list(cp.get("warnings") or [])
+    if authorize and experiment_script and (experiment_payload.get("result") or {}).get("state") == "not-run":
         progress("收到授权，运行受限实验…")
         run = run_experiment(data_dir / project_id, experiment_script, True, timeout)
         experiment_payload["sandbox"] = run["sandbox"]
@@ -185,22 +272,31 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         warnings.append("已授权但未提供 --experiment-script，实验保持 not-run")
     elif experiment_script and not authorize:
         warnings.append("提供了脚本但未授权，实验保持 not-run")
+    cp["warnings"] = warnings
+    persist()
 
-    verdict, rationale = _decision(candidate, experiment, redteam, ccf_result)
-    approvals = ([{"by": "user:cli", "at": _now(), "scope": "stage2 experiment authorization"}]
-                 if authorize else [])
-    decision_payload = {
-        "candidateId": candidate["id"],
-        "experimentId": experiment["id"],
-        "verdict": verdict,
-        "rationale": rationale,
-        "approvals": approvals,
-        "nextActions": [rationale],
-        "ccfAssessment": {"rank": ccf_result["rank"], "venues": ccf_result["venues"],
-                          "shortfalls": ccf_result["shortfalls"]},
-    }
-    _check(contracts, "decision", decision_payload)
-    decision = store.create_entity(project_id, "decision", decision_payload)
+    if cp.get("decisionId"):
+        decision = store.get_entity(project_id, "decision", cp["decisionId"])
+        verdict = decision["payload"]["verdict"]
+        rationale = decision["payload"]["rationale"]
+    else:
+        verdict, rationale = _decision(candidate, experiment, redteam, ccf_result)
+        approvals = ([{"by": "user:cli", "at": _now(), "scope": "stage2 experiment authorization"}]
+                     if authorize else [])
+        decision_payload = {
+            "candidateId": candidate["id"],
+            "experimentId": experiment["id"],
+            "verdict": verdict,
+            "rationale": rationale,
+            "approvals": approvals,
+            "nextActions": [rationale],
+            "ccfAssessment": {"rank": ccf_result["rank"], "venues": ccf_result["venues"],
+                              "shortfalls": ccf_result["shortfalls"]},
+        }
+        _check(contracts, "decision", decision_payload)
+        decision = store.create_entity(project_id, "decision", decision_payload)
+        cp["decisionId"] = decision["id"]
+        persist()
     candidate_payload = dict(candidate["payload"])
     candidate_payload["status"] = ("approved" if verdict == "proceed"
                                    else "rejected" if verdict == "stop" else "screened")
@@ -210,7 +306,9 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
 
     summary = {
         "stage": "stage2",
+        "runId": run_id,
         "projectId": project_id,
+        "resumed": resumed,
         "gapId": gap["id"],
         "candidateId": candidate["id"],
         "experimentId": experiment["id"],
@@ -247,6 +345,9 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
     summary["reportPath"] = str(report_path)
     (reports_dir / name.replace(".md", ".json")).write_text(
         json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    cp["complete"] = True
+    cp["reportPath"] = str(report_path)
+    persist()
     return summary
 
 

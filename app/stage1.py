@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import arxiv
+from . import checkpoint
 from .contracts import ContractSet
 from .coverage import build_coverage, now_iso, synthesize_gaps
 from .domain import DomainProfile
@@ -41,7 +42,7 @@ def _sha256_file(path):
 
 
 def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=10,
-        max_chunks=4, use_llm=True, dry_run=False, progress=None):
+        max_chunks=4, use_llm=True, dry_run=False, run_id=None, resume=False, progress=None):
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -62,43 +63,121 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         return {"ok": True, "status": "dry-run", "stage": "stage1", "projectId": project_id,
                 "planPath": str(plan_path), "plan": plan}
 
+    resumed = False
+    checkpoint_doc = None
+    if resume:
+        checkpoint_doc = (checkpoint.load(store, project_id, run_id, "stage1")
+                          if run_id else checkpoint.latest_incomplete(store, project_id, "stage1"))
+        if checkpoint_doc is None:
+            raise Stage1Error("no incomplete stage1 run to resume")
+        if checkpoint_doc.get("topic") != topic:
+            raise Stage1Error("resume topic does not match checkpoint topic")
+        run_id = checkpoint_doc["runId"]
+        resumed = True
+        progress("续跑检查点：" + run_id)
+    else:
+        run_id = run_id or checkpoint.new_run_id("stage1")
+
     client = None
-    if use_llm:
-        client = ChatClient(model=model)
+    def client_or_create():
+        nonlocal client
+        if client is None:
+            client = ChatClient(model=model)
+        return client
 
-    progress("检索 arXiv：" + topic)
-    search = arxiv.search(topic, max_results=max(1, int(max_papers)),
-                          categories=categories)
-    entries = search["entries"][:max_papers]
-    if not entries:
-        raise Stage1Error("arXiv returned no results for: " + topic)
+    if checkpoint_doc and checkpoint_doc.get("search") and checkpoint_doc.get("entries"):
+        search = checkpoint_doc["search"]
+        entries = checkpoint_doc["entries"]
+        progress("复用检查点中的检索结果：%d 条" % len(entries))
+    else:
+        progress("检索 arXiv：" + topic)
+        search = arxiv.search(topic, max_results=max(1, int(max_papers)),
+                              categories=categories)
+        entries = search["entries"][:max_papers]
+        if not entries:
+            raise Stage1Error("arXiv returned no results for: " + topic)
 
-    run_id = "s1-" + uuid.uuid4().hex[:8]
     usage_total = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
     extraction = {"extracted": 0, "kept": 0, "droppedByLiteralCheck": 0, "schemaInvalid": 0}
+    warnings = []
+    if checkpoint_doc:
+        usage_total.update(checkpoint_doc.get("usage") or {})
+        extraction.update(checkpoint_doc.get("extraction") or {})
+        warnings = list(checkpoint_doc.get("warnings") or [])
 
     def add_usage(usage):
         for key in usage_total:
             usage_total[key] += int((usage or {}).get(key) or 0)
 
     catalog = domain.summary()["catalog"]
-    source = store.create_entity(project_id, "source", {
-        "kind": "bibliographic",
-        "title": "arXiv 检索：" + topic,
-        "url": search["url"],
-        "retrievedAt": now_iso(),
-        "access": "open",
-        "trustTier": "preprint",
-        "provenance": {"collector": "app.stage1", "query": search["query"],
-                       "window": "arXiv relevance top %d" % len(entries)},
-        "notes": "arXiv 为预印本源；本轮不满足 CCF-A 输入门槛，报告已标注。",
-    })
+    if not checkpoint_doc:
+        checkpoint_doc = {
+            "stage": "stage1", "runId": run_id, "projectId": project_id, "topic": topic,
+            "createdAt": now_iso(), "complete": False, "search": search, "entries": entries,
+            "papers": {}, "gapIds": [], "usage": usage_total, "extraction": extraction,
+            "warnings": warnings,
+        }
+    source = None
+    if checkpoint_doc.get("sourceId"):
+        try:
+            source = store.get_entity(project_id, "source", checkpoint_doc["sourceId"])
+        except Exception:  # noqa: BLE001 - 检查点中的 source 被删则重建
+            source = None
+    if source is None:
+        source = store.create_entity(project_id, "source", {
+            "kind": "bibliographic",
+            "title": "arXiv 检索：" + topic,
+            "url": search["url"],
+            "retrievedAt": now_iso(),
+            "access": "open",
+            "trustTier": "preprint",
+            "provenance": {"collector": "app.stage1", "query": search["query"],
+                           "window": "arXiv relevance top %d" % len(entries)},
+            "notes": "arXiv 为预印本源；本轮不满足 CCF-A 输入门槛，报告已标注。",
+        })
+        checkpoint_doc["sourceId"] = source["id"]
+    checkpoint_doc["usage"] = usage_total
+    checkpoint_doc["extraction"] = extraction
+    checkpoint_doc["warnings"] = warnings
+    checkpoint.save(store, project_id, checkpoint_doc)
 
-    papers, claims, spans, warnings = [], [], [], []
+    papers, claims, spans = [], [], []
     imports = data_dir / project_id / "imports" / "arxiv"
     imports.mkdir(parents=True, exist_ok=True)
 
+    def persist():
+        checkpoint_doc["papers"] = checkpoint_doc.get("papers") or {}
+        checkpoint_doc["usage"] = usage_total
+        checkpoint_doc["extraction"] = extraction
+        checkpoint_doc["warnings"] = warnings
+        checkpoint.save(store, project_id, checkpoint_doc)
+
     for index, entry in enumerate(entries, 1):
+        arxiv_id = entry["arxivId"]
+        record = (checkpoint_doc.get("papers") or {}).get(arxiv_id)
+        if record and record.get("status") == "done":
+            try:
+                paper = store.get_entity(project_id, "paper", record["paperId"])
+            except Exception:  # noqa: BLE001 - 检查点引用的实体被删则重做
+                record = None
+                paper = None
+            if record:
+                papers.append(paper)
+                for claim_id in record.get("claimIds") or []:
+                    try:
+                        claim = store.get_entity(project_id, "claim", claim_id)
+                    except Exception:  # noqa: BLE001
+                        continue
+                    claims.append(claim)
+                    for span_id in (claim.get("payload") or {}).get("spanIds") or []:
+                        try:
+                            spans.append(store.get_entity(project_id, "evidence_span", span_id))
+                        except Exception:  # noqa: BLE001
+                            pass
+                progress("[%d/%d] %s（检查点已完成，跳过）" % (
+                    index, len(entries), entry["title"][:60]))
+                continue
+
         year = int(entry["published"][:4]) if entry["published"][:4].isdigit() else None
         paper_payload = {
             "sourceId": source["id"],
@@ -115,13 +194,23 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
             "fullTextStatus": "metadata-only",
             "abstract": entry["abstract"][:4000],
             "keywords": entry["categories"][:10],
-            "notes": "arXiv:%s；预印本，未同行评审。" % entry["arxivId"],
+            "notes": "arXiv:%s；预印本，未同行评审。" % arxiv_id,
         }
-        paper = store.create_entity(project_id, "paper", paper_payload)
+        paper = None
+        if record and record.get("paperId"):
+            try:
+                paper = store.get_entity(project_id, "paper", record["paperId"])
+            except Exception:  # noqa: BLE001
+                paper = None
+        if paper is None:
+            paper = store.create_entity(project_id, "paper", paper_payload)
+            record = {"paperId": paper["id"], "status": "running", "claimIds": []}
+            checkpoint_doc.setdefault("papers", {})[arxiv_id] = record
+            persist()
         papers.append(paper)
         progress("[%d/%d] %s" % (index, len(entries), entry["title"][:60]))
 
-        pdf_path = imports / (arxiv.safe_name(entry["arxivId"]) + ".pdf")
+        pdf_path = imports / (arxiv.safe_name(arxiv_id) + ".pdf")
         try:
             if not pdf_path.is_file():
                 time.sleep(3)
@@ -131,23 +220,28 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
             paper = store.update_entity(project_id, "paper", paper["id"], {
                 **paper_payload,
                 "fullTextStatus": "parsed",
-                "notes": "arXiv:%s；PDF sha256=%s；解析页数=%d" % (entry["arxivId"], pdf_sha[:16], len(pages)),
+                "notes": "arXiv:%s；PDF sha256=%s；解析页数=%d" % (arxiv_id, pdf_sha[:16], len(pages)),
             })
             papers[-1] = paper
         except (arxiv.ArxivError, PdfError) as exc:
-            warnings.append({"arxivId": entry["arxivId"], "stage": "pdf", "error": str(exc)[:300]})
+            warnings.append({"arxivId": arxiv_id, "stage": "pdf", "error": str(exc)[:300]})
             progress("  PDF 失败，保留仅元数据：" + str(exc)[:120])
+            record["status"] = "done"
+            persist()
             continue
 
         if not use_llm:
+            record["status"] = "done"
+            persist()
             continue
         pages_text = {page["page"]: page["text"] for page in pages}
         chunks = chunk_pages(pages, page_limit=page_limit)
+        pending = []
         for chunk_index, chunk in enumerate(chunks[:max_chunks], 1):
             try:
-                extracted, stats = extract_claims(client, entry, chunk, pages_text)
+                extracted, stats = extract_claims(client_or_create(), entry, chunk, pages_text)
             except Exception as exc:  # noqa: BLE001
-                warnings.append({"arxivId": entry["arxivId"], "stage": "extract",
+                warnings.append({"arxivId": arxiv_id, "stage": "extract",
                                  "chunk": chunk_index, "error": repr(exc)[:300]})
                 continue
             add_usage(stats.get("usage"))
@@ -158,31 +252,35 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
             progress("  块 %d/%d：保留 %d 条（丢弃 %d%s）" % (
                 chunk_index, min(len(chunks), max_chunks), stats["kept"], stats["dropped"],
                 "，抢救 %d" % stats["salvaged"] if stats.get("salvaged") else ""))
-            for item in extracted:
-                span_id = "spn-" + uuid.uuid4().hex[:8]
-                claim_payload = {
-                    "paperId": paper["id"],
-                    "text": item["text"],
-                    "kind": item["kind"],
-                    "status": "unverified",
-                    "confidence": item["confidence"],
-                    "spanIds": [span_id],
-                    "notes": "stage1 自动抽取；quote 已逐字回核。",
-                }
-                claim = store.create_entity(project_id, "claim", claim_payload)
-                span = store.create_entity(project_id, "evidence_span", {
-                    "id": span_id,
-                    "claimId": claim["id"],
-                    "locator": {"page": item["page"]},
-                    "quote": item["quote"],
-                    "sourceSha256": pdf_sha,
-                    "verified": True,
-                    "verifier": "auto:normalized-substring",
-                    "notes": "来自 %s 第 %d 页" % (entry["arxivId"], item["page"]),
-                })
-                claims.append(claim)
-                spans.append(span)
+            pending.extend((item, pdf_sha) for item in extracted)
             time.sleep(0.3)
+        # 整篇抽取完成后再落库，避免中断留下半篇重复主张
+        for item, sha in pending:
+            span_id = "spn-" + uuid.uuid4().hex[:8]
+            claim = store.create_entity(project_id, "claim", {
+                "paperId": paper["id"],
+                "text": item["text"],
+                "kind": item["kind"],
+                "status": "unverified",
+                "confidence": item["confidence"],
+                "spanIds": [span_id],
+                "notes": "stage1 自动抽取；quote 已逐字回核。",
+            })
+            span = store.create_entity(project_id, "evidence_span", {
+                "id": span_id,
+                "claimId": claim["id"],
+                "locator": {"page": item["page"]},
+                "quote": item["quote"],
+                "sourceSha256": sha,
+                "verified": True,
+                "verifier": "auto:normalized-substring",
+                "notes": "来自 %s 第 %d 页" % (arxiv_id, item["page"]),
+            })
+            claims.append(claim)
+            spans.append(span)
+            record.setdefault("claimIds", []).append(claim["id"])
+        record["status"] = "done"
+        persist()
         time.sleep(2)
 
     coverage = build_coverage(domain.document, papers, claims)
@@ -190,15 +288,25 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
     unvisited = [sid for sid in source_ids if sid != "arxiv"]
     search_meta = {"query": search["query"], "accessedAt": now_iso(),
                    "databases": ["arxiv"], "unvisited": unvisited}
-    if use_llm and claims:
-        gaps, gap_stats = synthesize_gaps(client, topic, claims, coverage, search_meta)
-        add_usage(gap_stats.get("usage"))
-        if gap_stats.get("error"):
-            warnings.append({"stage": "gap-llm", "error": gap_stats["error"]})
-    else:
-        from .coverage import _heuristic_gaps
-        gaps = _heuristic_gaps(coverage, search_meta)
-    gap_records = [store.create_entity(project_id, "gap", gap) for gap in gaps]
+    gap_records = []
+    for gap_id in checkpoint_doc.get("gapIds") or []:
+        try:
+            gap_records.append(store.get_entity(project_id, "gap", gap_id))
+        except Exception:  # noqa: BLE001
+            gap_records = []
+            break
+    if not gap_records:
+        if use_llm and claims:
+            gaps, gap_stats = synthesize_gaps(client_or_create(), topic, claims, coverage, search_meta)
+            add_usage(gap_stats.get("usage"))
+            if gap_stats.get("error"):
+                warnings.append({"stage": "gap-llm", "error": gap_stats["error"]})
+        else:
+            from .coverage import _heuristic_gaps
+            gaps = _heuristic_gaps(coverage, search_meta)
+        gap_records = [store.create_entity(project_id, "gap", gap) for gap in gaps]
+        checkpoint_doc["gapIds"] = [gap["id"] for gap in gap_records]
+        persist()
 
     compliance_rate = (round(extraction["kept"] / extraction["extracted"], 4)
                        if extraction["extracted"] else None)
@@ -214,6 +322,7 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         "runId": run_id,
         "projectId": project_id,
         "topic": topic,
+        "resumed": resumed,
         "model": (client.model if client else None),
         "arxiv": {"query": search["query"], "total": search["total"], "selected": len(entries)},
         "papers": [{"id": p["id"], "title": p["payload"]["title"][:120],
@@ -238,6 +347,9 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
     }
     (reports_dir / name.replace(".md", ".json")).write_text(
         json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    checkpoint_doc["complete"] = True
+    checkpoint_doc["reportPath"] = str(report_path)
+    persist()
     return summary
 
 

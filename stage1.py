@@ -23,12 +23,14 @@ def main(argv=None):
     parser.add_argument("--max-chunks", type=int, default=4, help="每篇最多抽取的块数")
     parser.add_argument("--no-llm", action="store_true", help="只采集与解析，不调用模型")
     parser.add_argument("--dry-run", action="store_true", help="只写计划，不检索、不建实体")
+    parser.add_argument("--run-id", default=None, help="指定运行编号，便于续跑")
+    parser.add_argument("--resume", action="store_true", help="从最近未完成的检查点续跑")
     args = parser.parse_args(argv)
     try:
         summary = run(args.project, args.topic, data_dir=args.data_dir,
                       max_papers=args.max_papers, model=args.model, page_limit=args.pages,
                       max_chunks=args.max_chunks, use_llm=not args.no_llm,
-                      dry_run=args.dry_run,
+                      dry_run=args.dry_run, run_id=args.run_id, resume=args.resume,
                       progress=lambda message: print("[stage1] " + message, file=sys.stderr))
     except Exception as exc:  # noqa: BLE001
         print(json.dumps({"stage": "stage1", "ok": False,
