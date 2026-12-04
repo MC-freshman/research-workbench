@@ -49,8 +49,6 @@ class Stage1BridgeTests(unittest.TestCase):
             mock.patch.object(stage1, "chunk_pages",
                               return_value=[{"startPage": 1, "pages": [1], "text": PAGE}]),
             mock.patch.object(stage1.time, "sleep", return_value=None),
-            mock.patch.object(stage1, "synthesize_gaps",
-                              return_value=([], {"usage": {}})),
         ]
 
     def _start(self):
@@ -83,6 +81,8 @@ class Stage1BridgeTests(unittest.TestCase):
         self.assertEqual(summary["claims"], 1)
         self.assertEqual(summary["spans"], 1)
         self.assertEqual(summary["llmMode"], "bridge")
+        self.assertTrue(any(item.get("stage") == "gap-llm"
+                            for item in summary.get("warnings") or []))
 
         claims = store.list_entities(self.project_id, "claim")
         self.assertEqual(len(claims), 1)

@@ -314,13 +314,16 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
             gap_records = []
             break
     if not gap_records:
-        if use_llm and claims:
+        if use_llm and claims and llm_mode != "bridge":
             gaps, gap_stats = synthesize_gaps(client_for("synthesize_gaps"),
                                               topic, claims, coverage, search_meta)
             add_usage(gap_stats.get("usage"))
             if gap_stats.get("error"):
                 warnings.append({"stage": "gap-llm", "error": gap_stats["error"]})
         else:
+            if llm_mode == "bridge" and use_llm and claims:
+                warnings.append({"stage": "gap-llm",
+                                 "error": "bridge-mode: 空白归纳尚未桥接，使用启发式"})
             from .coverage import _heuristic_gaps
             gaps = _heuristic_gaps(coverage, search_meta)
         gap_records = [store.create_entity(project_id, "gap", gap) for gap in gaps]
