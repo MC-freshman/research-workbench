@@ -179,6 +179,16 @@ class Api:
                 return 201, self.store.create_entity(project_id, entity_type, payload)
             raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET or POST")
 
+        if len(parts) == 5 and parts[0] == "projects" and parts[2] == "claims" and parts[4] == "evidence":
+            if method != "GET":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
+            return 200, self._claim_evidence(parts[1], parts[3])
+
+        if len(parts) == 5 and parts[0] == "projects" and parts[2] == "experiments" and parts[4] == "provenance":
+            if method != "GET":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
+            return 200, self._experiment_provenance(parts[1], parts[3])
+
         if len(parts) == 5 and parts[0] == "projects" and parts[2] == "entities":
             project_id, entity_type, entity_id = parts[1], parts[3], parts[4]
             self._require_contract(entity_type)
@@ -193,6 +203,83 @@ class Api:
             raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET, PUT or DELETE")
 
         raise HttpError(404, "NOT_FOUND", "unknown path")
+
+    # ---------- 证据链（只读） ----------
+    def _claim_evidence(self, project_id, claim_id):
+        claim = self.store.get_entity(project_id, "claim", claim_id)
+        payload = claim["payload"]
+        span_ids = payload.get("spanIds") or []
+        spans, missing = [], []
+        for span_id in span_ids:
+            try:
+                span = self.store.get_entity(project_id, "evidence_span", span_id)
+            except StoreError:
+                missing.append(span_id)
+                continue
+            spans.append({"id": span["id"], **(span.get("payload") or {})})
+        paper = None
+        source = None
+        if payload.get("paperId"):
+            try:
+                paper_row = self.store.get_entity(project_id, "paper", payload["paperId"])
+                paper = {"id": paper_row["id"], **(paper_row.get("payload") or {})}
+                if paper.get("sourceId"):
+                    try:
+                        source_row = self.store.get_entity(project_id, "source", paper["sourceId"])
+                        source = {"id": source_row["id"], **(source_row.get("payload") or {})}
+                    except StoreError:
+                        source = None
+            except StoreError:
+                paper = None
+        caveats = []
+        if not span_ids:
+            caveats.append("该主张没有绑定证据片段。")
+        for span_id in missing:
+            caveats.append("证据片段 %s 缺失，需补链。" % span_id)
+        if paper is None:
+            caveats.append("未找到关联论文，无法核对全文状态。")
+        else:
+            full = paper.get("fullTextStatus")
+            if full == "metadata-only":
+                caveats.append("该论文仅有元数据（摘要/题录），不能作为全文证据。")
+            elif full == "missing":
+                caveats.append("该论文全文缺失，当前不能作为直接证据。")
+            elif full != "parsed":
+                caveats.append("该论文全文状态为 %s，引用其结论前需核对原文。" % full)
+            if paper.get("retracted"):
+                caveats.append("该论文标记为已撤稿，不能作为支持证据。")
+            if paper.get("peerReviewed") is False:
+                caveats.append("该论文未同行评审（预印本），不能作为正式同行评审证据。")
+            if paper.get("ccfRank") == "unknown":
+                caveats.append("CCF 等级为 unknown（目录为种子子集），不代表达到任何 CCF 等级。")
+        if source and source.get("trustTier") == "preprint":
+            caveats.append("来源为预印本源，未经过同行评审。")
+        return {"claim": {"id": claim["id"], **payload}, "paper": paper, "source": source,
+                "spans": spans, "missingSpanIds": missing, "caveats": caveats}
+
+    def _experiment_provenance(self, project_id, experiment_id):
+        experiment = self.store.get_entity(project_id, "experiment", experiment_id)
+        payload = experiment.get("payload") or {}
+        design = payload.get("design") or {}
+        sandbox = payload.get("sandbox") or {}
+        result = payload.get("result") or {}
+        evidence = result.get("evidence") or []
+        caveats = []
+        if result.get("state") == "not-run":
+            caveats.append("实验未执行（not-run），不能据此继续写作。")
+        isolation = str(sandbox.get("isolation") or "")
+        if isolation and isolation != "local-restricted-process(not-a-security-boundary)":
+            caveats.append("隔离方式为 %s；本项目只声明受限进程，不声明安全沙箱。" % isolation)
+        if not evidence:
+            caveats.append("没有实验证据文件，结果不可复核。")
+        if not result.get("logsSha256"):
+            caveats.append("缺少日志哈希，无法校验证据文件未被替换。")
+        if result.get("state") in ("passed", "failed", "negative") and not evidence:
+            caveats.append("已有结果状态但无证据文件，状态不可复核。")
+        return {"experiment": {"id": experiment["id"], **payload},
+                "candidateId": payload.get("candidateId"),
+                "design": design, "sandbox": sandbox, "result": result,
+                "evidence": evidence, "caveats": caveats}
 
     # ---------- 人工确认点 ----------
     def _confirm_gap(self, project_id, body):

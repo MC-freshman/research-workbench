@@ -2119,49 +2119,37 @@
   }
 
   async function renderClaimEvidence(panel, entity) {
-    const base = "/api/projects/" + state.project.id + "/entities/";
-    const payload = entity.payload || {};
-    const spanIds = payload.spanIds || [];
-    const spans = await Promise.all(spanIds.map((id) =>
-      api(base + "evidence_span/" + encodeURIComponent(id)).catch(() => null)));
-    let paper = null;
-    let source = null;
-    if (payload.paperId) {
-      paper = await api(base + "paper/" + encodeURIComponent(payload.paperId)).catch(() => null);
-      if (paper && paper.payload && paper.payload.sourceId) {
-        source = await api(base + "source/" + encodeURIComponent(paper.payload.sourceId)).catch(() => null);
-      }
-    }
+    const data = await api("/api/projects/" + state.project.id + "/claims/" +
+      encodeURIComponent(entity.id) + "/evidence");
+    const claim = data.claim || {};
+    const paper = data.paper;
+    const source = data.source;
+    const spans = data.spans || [];
+    const caveats = data.caveats || [];
     panel.innerHTML = "";
     const statusNode = paper
-      ? statusBadge("paper.fullTextStatus", (paper.payload || {}).fullTextStatus)
+      ? statusBadge("paper.fullTextStatus", paper.fullTextStatus)
       : badge("论文缺失", "bad");
     const card = evidenceCard("证据链 · 主张", statusNode);
-    card.appendChild(evidenceRow("主张内容", payload.text));
+    card.appendChild(evidenceRow("主张内容", claim.text));
     card.appendChild(evidenceRow("所属论文",
-      paper ? ((paper.payload || {}).title || "（无标题）")
-        : "未关联到论文（编号 " + (payload.paperId || "缺失") + "）"));
+      paper ? (paper.title || "（无标题）")
+        : "未关联到论文（编号 " + (claim.paperId || "缺失") + "）"));
     if (paper) {
-      const full = String((paper.payload || {}).fullTextStatus || "");
+      const full = String(paper.fullTextStatus || "");
       const explain = full === "parsed" ? "全文已解析，可回到页码核对引文。"
         : full === "metadata-only" ? "仅有元数据（摘要/题录），引用其结论前需补全文。"
           : "全文缺失，当前不能作为直接证据。";
       card.appendChild(evidenceRow("全文状态", explain));
     }
-    if (source && (source.payload || {}).url) {
+    if (source && source.url) {
       const link = document.createElement("a");
-      link.href = safeUrl(source.payload.url);
+      link.href = safeUrl(source.url);
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      link.textContent = source.payload.url;
+      link.textContent = source.url;
       card.appendChild(evidenceRow("来源链接", link));
     }
-    const caveats = [];
-    if (!spanIds.length) caveats.push("该主张没有绑定证据片段。");
-    spans.forEach((span, index) => {
-      if (!span) caveats.push("证据片段 " + spanIds[index] + " 缺失，需补链。");
-    });
-    if (!paper) caveats.push("未找到关联论文，无法核对全文状态。");
     if (caveats.length) {
       const list = document.createElement("ul");
       list.className = "evidence-caveats";
@@ -2175,41 +2163,42 @@
     const spanList = document.createElement("div");
     spanList.className = "evidence-spans";
     const heading = document.createElement("h4");
-    heading.textContent = "证据片段（" + spans.filter(Boolean).length + " / " + spanIds.length + "）";
+    heading.textContent = "证据片段（" + spans.length + " / " + (spans.length + (data.missingSpanIds || []).length) + "）";
     spanList.appendChild(heading);
-    spans.forEach((span, index) => {
-      const spanId = spanIds[index];
+    spans.forEach((span) => {
       const block = document.createElement("div");
-      block.className = "evidence-span" + (span ? "" : " missing");
-      if (!span) {
-        block.textContent = "缺失：证据片段 " + spanId + " 不存在。";
-      } else {
-        const quote = document.createElement("blockquote");
-        quote.textContent = (span.payload || {}).quote || "（无引文）";
-        block.appendChild(quote);
-        const meta = document.createElement("div");
-        meta.className = "evidence-meta";
-        const verified = Boolean((span.payload || {}).verified);
-        const verifyBadge = badge(verified ? "已核验" : "未核验", verified ? "ok" : "warn");
-        verifyBadge.title = String(verified);
-        meta.appendChild(verifyBadge);
-        const locator = (span.payload || {}).locator || {};
-        const bits = [];
-        if (locator.page) bits.push("第 " + locator.page + " 页");
-        if (locator.section) bits.push(locator.section);
-        bits.push("编号 " + spanId);
-        const hash = String((span.payload || {}).sourceSha256 || "");
-        if (hash) bits.push("哈希 " + hash.slice(0, 12) + "…");
-        meta.appendChild(document.createTextNode(" " + bits.join(" · ")));
-        meta.title = "完整哈希 " + (hash || "-");
-        block.appendChild(meta);
-      }
+      block.className = "evidence-span";
+      const quote = document.createElement("blockquote");
+      quote.textContent = span.quote || "（无引文）";
+      block.appendChild(quote);
+      const meta = document.createElement("div");
+      meta.className = "evidence-meta";
+      const verified = Boolean(span.verified);
+      const verifyBadge = badge(verified ? "已核验" : "未核验", verified ? "ok" : "warn");
+      verifyBadge.title = String(verified);
+      meta.appendChild(verifyBadge);
+      const locator = span.locator || {};
+      const bits = [];
+      if (locator.page) bits.push("第 " + locator.page + " 页");
+      if (locator.section) bits.push(locator.section);
+      bits.push("编号 " + span.id);
+      const hash = String(span.sourceSha256 || "");
+      if (hash) bits.push("哈希 " + hash.slice(0, 12) + "…");
+      meta.appendChild(document.createTextNode(" " + bits.join(" · ")));
+      meta.title = "完整哈希 " + (hash || "-");
+      block.appendChild(meta);
       spanList.appendChild(block);
     });
-    if (!spans.length) {
+    (data.missingSpanIds || []).forEach((spanId) => {
+      const block = document.createElement("div");
+      block.className = "evidence-span missing";
+      block.textContent = "缺失：证据片段 " + spanId + " 不存在。";
+      spanList.appendChild(block);
+    });
+    if (!spans.length && !(data.missingSpanIds || []).length) {
       const empty = document.createElement("p");
       empty.className = "evidence-empty";
-      empty.textContent = "暂无可展示的证据片段。";
+      empty.textContent = "该主张尚未绑定证据片段。";
       spanList.appendChild(empty);
     }
     card.appendChild(spanList);
@@ -2217,13 +2206,15 @@
   }
 
   async function renderExperimentEvidence(panel, entity) {
-    const payload = entity.payload || {};
-    const design = payload.design || {};
-    const sandbox = payload.sandbox || {};
-    const result = payload.result || {};
-    const state = result.state;
+    const data = await api("/api/projects/" + state.project.id + "/experiments/" +
+      encodeURIComponent(entity.id) + "/provenance");
+    const design = data.design || {};
+    const sandbox = data.sandbox || {};
+    const result = data.result || {};
+    const resultState = result.state;
+    const caveats = data.caveats || [];
     panel.innerHTML = "";
-    const card = evidenceCard("证据链 · 实验", statusBadge("experiment.result.state", state));
+    const card = evidenceCard("证据链 · 实验", statusBadge("experiment.result.state", resultState));
     card.appendChild(evidenceRow("基线", design.baseline));
     card.appendChild(evidenceRow("处理", design.treatment));
     card.appendChild(evidenceRow("指标", (design.metrics || []).join("、") || "未填写"));
@@ -2232,15 +2223,19 @@
     card.appendChild(evidenceRow("授权", sandbox.authorizedBy && sandbox.authorizedBy !== "none"
       ? sandbox.authorizedBy + " @ " + localTime(sandbox.authorizedAt)
       : "未授权"));
-    card.appendChild(evidenceRow("结果状态", enumText("experiment", "result.state", state)));
+    card.appendChild(evidenceRow("结果状态", enumText("experiment", "result.state", resultState)));
     card.appendChild(evidenceRow("结果摘要", result.summary));
-    if (state === "not-run") {
-      const warning = document.createElement("p");
-      warning.className = "evidence-warning";
-      warning.textContent = "实验未执行，不能继续写作；需先显式授权并运行最小实验。";
-      card.appendChild(warning);
+    if (caveats.length) {
+      const list = document.createElement("ul");
+      list.className = "evidence-caveats";
+      caveats.forEach((text) => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        list.appendChild(li);
+      });
+      card.appendChild(list);
     }
-    const evidence = result.evidence || [];
+    const evidence = data.evidence || [];
     const files = document.createElement("div");
     if (!evidence.length) {
       files.className = "evidence-empty";
