@@ -75,14 +75,35 @@ class Stage1BridgeTests(unittest.TestCase):
         }]})
         self.assertEqual(submitted["status"], "accepted")
 
+        with self.assertRaises(BridgePending) as gap_ctx:
+            stage1.run(self.project_id, "prompt injection", data_dir=self.data_dir,
+                       max_papers=1, use_llm=True, llm_mode="bridge",
+                       run_id=self.run_id, resume=True)
+        gap_task_id = gap_ctx.exception.task_id
+        self.assertNotEqual(gap_task_id, task_id)
+        self.assertEqual(bridge.get_task(gap_task_id)["callSite"], "synthesize_gaps")
+
+        claims = store.list_entities(self.project_id, "claim")
+        self.assertEqual(len(claims), 1)
+        gap_answer = {"gaps": [{
+            "statement": "提示注入防御缺少统一的工具权限对照实验。",
+            "regionType": "context-gap",
+            "evidenceClaimIds": [claims[0]["id"]],
+            "confidence": 0.6,
+            "scores": {"novelty": 0.6, "feasibility": 0.6,
+                       "impact": 0.6, "evidenceStrength": 0.5},
+            "rationale": "仅见单篇主张，缺少系统对照。",
+        }]}
+        self.assertEqual(bridge.submit_result(gap_task_id, gap_answer)["status"], "accepted")
+
         summary = stage1.run(self.project_id, "prompt injection", data_dir=self.data_dir,
                              max_papers=1, use_llm=True, llm_mode="bridge",
                              run_id=self.run_id, resume=True)
         self.assertEqual(summary["claims"], 1)
         self.assertEqual(summary["spans"], 1)
         self.assertEqual(summary["llmMode"], "bridge")
-        self.assertTrue(any(item.get("stage") == "gap-llm"
-                            for item in summary.get("warnings") or []))
+        self.assertEqual(len(summary["gaps"]), 1)
+        self.assertEqual(summary["gaps"][0]["regionType"], "context-gap")
 
         claims = store.list_entities(self.project_id, "claim")
         self.assertEqual(len(claims), 1)

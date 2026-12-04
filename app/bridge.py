@@ -45,4 +45,6 @@ class BridgeClient:
         task = self.store.lease_task(task_id)
         if task.get("status") == "failed":
             raise BridgeTaskFailed(task_id, task.get("lastError") or "attempts exhausted")
+        if task.get("status") == "expired":
+            raise BridgeTaskFailed(task_id, "deadline exceeded")
         raise BridgePending(task_id, self.store.run_id)

@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app import bridge_store  # noqa: E402
+from app.bridge import BridgeClient, BridgePending, BridgeTaskFailed  # noqa: E402
 from app.bridge_store import BridgeError, BridgeStore  # noqa: E402
 
 
@@ -86,6 +87,24 @@ class BridgeStoreTests(unittest.TestCase):
         self.assertIsNone(self.store.next_task())
         self.store.submit_result(task["taskId"], {"claims": []})
         self.assertEqual(self.store.status(task["taskId"])["status"], "accepted")
+
+
+class BridgeClientExpiryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_expired_task_fails_instead_of_pausing_forever(self):
+        client = BridgeClient(self.temp.name, "prj-test", "stage1-test",
+                              "synthesize_gaps", ttl_seconds=1)
+        with self.assertRaises(BridgePending):
+            client.complete_json("S", "U")
+        future = bridge_store.utcnow() + timedelta(seconds=5)
+        with mock.patch("app.bridge_store.utcnow", return_value=future):
+            with self.assertRaises(BridgeTaskFailed):
+                client.complete_json("S", "U")
 
 
 if __name__ == "__main__":
