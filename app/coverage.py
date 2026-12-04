@@ -21,8 +21,10 @@ GAP_SYSTEM = """你是严谨的科研空白审查员。只输出 JSON，不输�
 6. statement 与 rationale 用中文；statement 必须描述研究面的空白（缺少什么对照、哪个情境未验证、
    哪组证据冲突未解），不得只复述单篇论文的局限。
 7. 如果 evidenceClaimIds 只来自 1 篇论文，regionType 不得用 uncovered，且 confidence 不超过 0.5。
-输出格式：{"gaps":[{"statement":"...","regionType":"...","evidenceClaimIds":["clm-..."],
-"confidence":0.6,"scores":{"novelty":0.6,"feasibility":0.6,"impact":0.6,"evidenceStrength":0.5},
+8. 若输入给出 dimensions 列表，dimension 必须取其中一个 id；不给则省略该字段，不得编造。
+输出格式：{"gaps":[{"statement":"...","regionType":"...","dimension":"...",
+"evidenceClaimIds":["clm-..."],"confidence":0.6,
+"scores":{"novelty":0.6,"feasibility":0.6,"impact":0.6,"evidenceStrength":0.5},
 "rationale":"..."}]}"""
 
 
@@ -98,8 +100,9 @@ def _priority(scores):
                   + scores["impact"] * 0.2 + scores["evidenceStrength"] * 0.2) * 100, 1)
 
 
-def _gap_payload(statement, region_type, confidence, scores, paper_ids, search_meta, notes):
-    return {
+def _gap_payload(statement, region_type, confidence, scores, paper_ids, search_meta, notes,
+                 evidence_claim_ids=None, dimension=None):
+    payload = {
         "statement": statement[:2000],
         "regionType": region_type,
         "confidence": confidence,
@@ -111,26 +114,35 @@ def _gap_payload(statement, region_type, confidence, scores, paper_ids, search_m
         },
         "representativeWorkIds": [pid for pid in paper_ids if pid],
         "counterexampleIds": [],
+        "evidenceClaimIds": list(evidence_claim_ids or []),
         "scores": scores,
         "priority": _priority(scores),
         "status": "candidate",
         "notes": notes[:2000],
     }
+    if dimension:
+        payload["dimension"] = dimension
+    return payload
 
 
-def synthesize_gaps(client, topic, claims, coverage, search_meta, max_gaps=4):
+def synthesize_gaps(client, topic, claims, coverage, search_meta, max_gaps=4, dimensions=None):
     digest = [{"id": (claim.get("payload") or claim).get("id"),
                "paperId": (claim.get("payload") or claim).get("paperId"),
                "kind": (claim.get("payload") or claim).get("kind"),
                "text": (claim.get("payload") or claim).get("text", "")[:200]}
               for claim in claims[:40]]
     uncovered = [row for row in coverage if row["status"] != "covered"][:20]
+    allowed_dimensions = [row.get("id") for row in (dimensions or []) if row.get("id")]
     prompt = {
         "topic": topic,
         "coverage": [{"term": row["term"], "status": row["status"], "papers": len(row["papers"])}
                      for row in uncovered],
         "claims": digest,
     }
+    if allowed_dimensions:
+        prompt["dimensions"] = [{"id": row.get("id"), "name": row.get("name"),
+                                 "definition": row.get("definition")}
+                                for row in dimensions if row.get("id")]
     try:
         payload, usage = client.complete_json(
             GAP_SYSTEM, json.dumps(prompt, ensure_ascii=False), temperature=0.2, max_tokens=2500)
@@ -164,8 +176,12 @@ def synthesize_gaps(client, topic, claims, coverage, search_meta, max_gaps=4):
             extra_note = "；单篇证据，已降级为 context-gap"
         notes = "证据主张：%s；判断依据：%s%s" % (
             ",".join(evidence), str(raw.get("rationale") or "")[:800], extra_note)
+        dimension = str(raw.get("dimension") or "").strip()
+        if dimension not in allowed_dimensions:
+            dimension = None
         gaps.append(_gap_payload(statement, region_type, confidence,
-                                 scores, paper_ids, search_meta, notes))
+                                 scores, paper_ids, search_meta, notes,
+                                 evidence_claim_ids=evidence, dimension=dimension))
     if not gaps:
         return _heuristic_gaps(coverage, search_meta), {"usage": usage}
     return gaps, {"usage": usage}

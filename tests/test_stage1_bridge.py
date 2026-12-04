@@ -18,6 +18,14 @@ PAGE = ("Prompt injection attacks can bypass guardrails in LLM agents. "
 QUOTE = "Prompt injection attacks can bypass guardrails in LLM agents."
 
 
+def _offline_searcher(text, per_source, include_code):
+    """C1 协议检索的离线替身：不发起真实网络请求。"""
+    return ([], [{"source": "openalex", "status": "ok", "error": None},
+                 {"source": "arxiv", "status": "ok", "error": None},
+                 {"source": "semanticscholar", "status": "unavailable",
+                  "error": "HTTP 403"}])
+
+
 class Stage1BridgeTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -64,7 +72,7 @@ class Stage1BridgeTests(unittest.TestCase):
         with self.assertRaises(BridgePending) as ctx:
             stage1.run(self.project_id, "prompt injection", data_dir=self.data_dir,
                        max_papers=1, use_llm=True, llm_mode="bridge",
-                       run_id=self.run_id)
+                       run_id=self.run_id, c1_searcher=_offline_searcher)
         task_id = ctx.exception.task_id
 
         store = ProjectStore(self.data_dir, ContractSet(ROOT / "contracts"))
@@ -80,7 +88,7 @@ class Stage1BridgeTests(unittest.TestCase):
         with self.assertRaises(BridgePending) as gap_ctx:
             stage1.run(self.project_id, "prompt injection", data_dir=self.data_dir,
                        max_papers=1, use_llm=True, llm_mode="bridge",
-                       run_id=self.run_id, resume=True)
+                       run_id=self.run_id, resume=True, c1_searcher=_offline_searcher)
         gap_task_id = gap_ctx.exception.task_id
         self.assertNotEqual(gap_task_id, task_id)
         self.assertEqual(bridge.get_task(gap_task_id)["callSite"], "synthesize_gaps")
@@ -100,7 +108,8 @@ class Stage1BridgeTests(unittest.TestCase):
 
         summary = stage1.run(self.project_id, "prompt injection", data_dir=self.data_dir,
                              max_papers=1, use_llm=True, llm_mode="bridge",
-                             run_id=self.run_id, resume=True)
+                             run_id=self.run_id, resume=True,
+                             c1_searcher=_offline_searcher)
         self.assertEqual(summary["claims"], 1)
         self.assertEqual(summary["spans"], 1)
         self.assertEqual(summary["llmMode"], "bridge")
@@ -121,7 +130,7 @@ class Stage1BridgeTests(unittest.TestCase):
         with self.assertRaises(BridgePending) as ctx:
             stage1.run(self.project_id, "prompt injection", data_dir=self.data_dir,
                        max_papers=1, use_llm=True, llm_mode="bridge",
-                       run_id=self.run_id)
+                       run_id=self.run_id, c1_searcher=_offline_searcher)
         self.assertRegex(ctx.exception.task_id, r"^req-[0-9a-f]{24}$")
         report_dir = self.data_dir / self.project_id / "reports"
         self.assertFalse(list(report_dir.glob("stage1-*.md")),

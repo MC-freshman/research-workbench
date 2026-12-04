@@ -1,16 +1,20 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app import arxiv, llm  # noqa: E402
+from app import arxiv, llm, stage1  # noqa: E402
+from app.contracts import ContractSet  # noqa: E402
 from app.coverage import build_coverage, synthesize_gaps  # noqa: E402
+from app.domain import DomainProfile  # noqa: E402
 from app.extract import extract_claims, salvage_claims  # noqa: E402
 from app.llm import LLMJsonError  # noqa: E402
 from app.pdftext import _split_text, chunk_pages  # noqa: E402
 from app.stage1 import _extraction_section  # noqa: E402
+from app.store import ProjectStore  # noqa: E402
 
 FEED = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -215,6 +219,78 @@ class CoverageTests(unittest.TestCase):
         self.assertTrue(gaps)
         self.assertTrue(all(gap["regionType"] in {"uncovered", "partially-covered"} for gap in gaps))
         self.assertTrue(all(gap["searchBoundary"]["queries"] == ["all:test"] for gap in gaps))
+
+
+class C1PipelineTests(unittest.TestCase):
+    """stage1 主链的协议 / 筛查 / 覆盖矩阵 / G0–G5 接线。"""
+
+    def _searcher(self, text, per_source, include_code):
+        return ([], [{"source": "openalex", "status": "ok", "error": None},
+                     {"source": "arxiv", "status": "ok", "error": None},
+                     {"source": "semanticscholar", "status": "unavailable",
+                      "error": "HTTP 403"}])
+
+    def test_pipeline_writes_artifacts_and_screens_gap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            store = ProjectStore(data_dir, ContractSet(ROOT / "contracts"))
+            project_id = store.create_project("C1 接线")["id"]
+            profile = DomainProfile.load(ROOT / "domain" / "security-agent.json")
+            paper = store.create_entity(project_id, "paper", {
+                "title": "Agent tool boundary", "year": 2024,
+                "fullTextStatus": "parsed", "venue": "arXiv"})
+            claim = store.create_entity(project_id, "claim", {
+                "paperId": paper["id"], "text": "边界缺少对照", "kind": "limitation",
+                "status": "unverified", "spanIds": []})
+            gap = store.create_entity(project_id, "gap", {
+                "statement": "工具边界缺少系统对照", "regionType": "uncovered",
+                "confidence": 0.6,
+                "searchBoundary": {"queries": ["agent tool boundary"],
+                                   "databases": ["arxiv"],
+                                   "accessedAt": "2026-12-05T00:00:00Z"},
+                "representativeWorkIds": [paper["id"]],
+                "counterexampleIds": [],
+                "dimension": "robustness",
+                "evidenceClaimIds": [claim["id"]],
+                "scores": {"novelty": 0.5, "feasibility": 0.5,
+                           "impact": 0.5, "evidenceStrength": 0.5},
+                "priority": 50, "status": "candidate", "notes": "测试"})
+            warnings = []
+            result = stage1._c1_evidence_pipeline(
+                project_id, data_dir, profile, store, "agent tool boundary",
+                [paper], [claim], [gap], warnings, lambda message: None,
+                searcher=self._searcher)
+            self.assertIsNotNone(result)
+            self.assertTrue(Path(result["protocolPath"]).is_file())
+            self.assertTrue(Path(result["screeningLogPath"]).is_file())
+            self.assertTrue(Path(result["matrixPath"]).is_file())
+            self.assertEqual(result["counts"]["identified"], 0)
+            self.assertEqual(result["gates"][0]["status"], "screened")
+            self.assertEqual(result["gates"][0]["failed"], [])
+            stored = store.get_entity(project_id, "gap", gap["id"])
+            self.assertEqual(stored["payload"]["status"], "screened")
+            self.assertTrue(stored["payload"]["gate"]["g0"])
+
+    def test_gap_without_dimension_is_not_gated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            store = ProjectStore(data_dir, ContractSet(ROOT / "contracts"))
+            project_id = store.create_project("C1 维度缺失")["id"]
+            profile = DomainProfile.load(ROOT / "domain" / "security-agent.json")
+            gap = store.create_entity(project_id, "gap", {
+                "statement": "旧口径空白", "regionType": "uncovered", "confidence": 0.5,
+                "searchBoundary": {"queries": ["q"], "databases": ["arxiv"],
+                                   "accessedAt": "2026-12-05T00:00:00Z"},
+                "scores": {"novelty": 0.5, "feasibility": 0.5,
+                           "impact": 0.5, "evidenceStrength": 0.5},
+                "priority": 50, "status": "candidate", "notes": "旧"})
+            result = stage1._c1_evidence_pipeline(
+                project_id, data_dir, profile, store, "agent tool boundary",
+                [], [], [gap], [], lambda message: None, searcher=self._searcher)
+            self.assertFalse(result["gates"][0]["gated"])
+            stored = store.get_entity(project_id, "gap", gap["id"])
+            self.assertEqual(stored["payload"]["status"], "candidate")
+            self.assertNotIn("protocolId", stored["payload"])
 
 
 if __name__ == "__main__":

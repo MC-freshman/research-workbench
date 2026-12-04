@@ -13,6 +13,9 @@ from pathlib import Path
 
 from . import arxiv
 from . import checkpoint
+from . import coverage_matrix as coverage_matrix_mod
+from . import gap_gate
+from . import protocol as protocol_mod
 from .bridge import BridgeBudgetExceeded, BridgeClient, BridgePending
 from .contracts import ContractSet
 from .coverage import build_coverage, now_iso, synthesize_gaps
@@ -45,7 +48,7 @@ def _sha256_file(path):
 
 def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=10,
         max_chunks=4, use_llm=True, dry_run=False, run_id=None, resume=False,
-        llm_mode="api", max_tasks=64, progress=None):
+        llm_mode="api", max_tasks=64, progress=None, c1_searcher=None):
     llm_mode = normalize_mode(llm_mode)
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
@@ -320,9 +323,11 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
             gap_records = []
             break
     if not gap_records:
+        dimensions = domain.document.get("evaluationDimensions") or []
         if use_llm and claims:
             gaps, gap_stats = synthesize_gaps(client_for("synthesize_gaps"),
-                                              topic, claims, coverage, search_meta)
+                                              topic, claims, coverage, search_meta,
+                                              dimensions=dimensions)
             add_usage(gap_stats.get("usage"))
             if gap_stats.get("error"):
                 warnings.append({"stage": "gap-llm", "error": gap_stats["error"]})
@@ -333,10 +338,24 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         checkpoint_doc["gapIds"] = [gap["id"] for gap in gap_records]
         persist()
 
+    c1 = _c1_evidence_pipeline(project_id, data_dir, domain, store, topic, papers, claims,
+                               gap_records, warnings, progress, searcher=c1_searcher)
+    refreshed = []
+    for gap_id in checkpoint_doc.get("gapIds") or []:
+        try:
+            refreshed.append(store.get_entity(project_id, "gap", gap_id))
+        except Exception:  # noqa: BLE001 - 回读失败时沿用内存记录
+            current = next((item for item in gap_records if item["id"] == gap_id), None)
+            if current:
+                refreshed.append(current)
+    if refreshed:
+        gap_records = refreshed
+
     compliance_rate = (round(extraction["kept"] / extraction["extracted"], 4)
                        if extraction["extracted"] else None)
     report = _report_markdown(topic, search, project, catalog, papers, claims, coverage,
-                              gap_records, extraction, warnings, usage_total, unvisited)
+                              gap_records, extraction, warnings, usage_total, unvisited,
+                              c1=c1)
     reports_dir = data_dir / project_id / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
     name = "stage1-%s.md" % _ts()
@@ -363,6 +382,7 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         "coverage": {"covered": sum(1 for r in coverage if r["status"] == "covered"),
                      "partial": sum(1 for r in coverage if r["status"] == "partially-covered"),
                      "uncovered": sum(1 for r in coverage if r["status"] == "uncovered")},
+        "c1": c1,
         "extraction": {**extraction, "complianceRate": compliance_rate},
         "warnings": warnings,
         "usage": usage_total,
@@ -381,6 +401,241 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
     checkpoint_doc["reportPath"] = str(report_path)
     persist()
     return summary
+
+
+def _normalize_title(value):
+    text = str(value or "").lower()
+    return "".join(ch for ch in text if ch.isalnum() or "\u4e00" <= ch <= "\u9fff")
+
+
+def _year_outside_window(year, window):
+    try:
+        value = int(year)
+        lower = int(str(window.get("from"))[:4])
+    except (TypeError, ValueError):
+        return True
+    if value < lower:
+        return True
+    upper = window.get("to")
+    if upper:
+        try:
+            return value > int(str(upper)[:4])
+        except (TypeError, ValueError):
+            return True
+    return False
+
+
+def _c1_evidence_pipeline(project_id, data_dir, domain, store, topic, papers, claims,
+                          gap_records, warnings, progress, searcher=None):
+    """在阶段一主链生成检索协议、筛查日志、覆盖矩阵，并评估 gap 的 G0–G5。
+
+    只做确定性计算，不新增模型调用；检索按维度归档，同一检索式只执行一次。
+    门槛未过时 gap 停在 candidate，并把 gate 结果写回，报告如实列出缺项。
+    """
+    dimensions = [row for row in (domain.document.get("evaluationDimensions") or [])
+                  if isinstance(row, dict) and row.get("id")]
+    if len(dimensions) < 3:
+        warnings.append({"stage": "c1", "error": "领域包评价维度不足 3 个，跳过 C1 协议与覆盖矩阵"})
+        return None
+    budgets = domain.document.get("budgets") or {}
+    try:
+        max_queries = int(budgets.get("maxQueriesPerSource") or 5)
+        max_results = int(budgets.get("maxResultsPerQuery") or 10)
+    except (TypeError, ValueError):
+        max_queries, max_results = 5, 10
+    dimension_ids = {row["id"] for row in dimensions}
+    chosen = dimensions[:max(1, max_queries)]
+    queries = [{"id": "q%d" % (index + 1), "text": topic, "dimension": row["id"],
+                "origin": "stage1"} for index, row in enumerate(chosen)]
+    protocol_id = "sp-%s" % _ts().replace("-", "")
+    try:
+        protocol_doc = protocol_mod.build_protocol(project_id, domain, topic, queries,
+                                                   protocol_id=protocol_id)
+    except protocol_mod.ProtocolError as exc:
+        warnings.append({"stage": "c1", "error": "检索协议生成失败：%s" % exc.message})
+        return None
+    per_source = max(3, min(10, max_results))
+    cache = {}
+    base_searcher = searcher or protocol_mod._default_searcher
+
+    def cached_searcher(text, size, include_code):
+        if text not in cache:
+            cache[text] = base_searcher(text, size, include_code)
+        return cache[text]
+
+    try:
+        protocol_doc, records = protocol_mod.execute_search(
+            protocol_doc, searcher=cached_searcher, per_source=per_source)
+    except Exception as exc:  # noqa: BLE001 - 检索失败时保留协议三态，不伪造结果
+        warnings.append({"stage": "c1", "error": "多库检索失败：%r" % (exc,)})
+        records = []
+    try:
+        protocol_path = protocol_mod.write_protocol(data_dir, protocol_doc)
+    except protocol_mod.ProtocolError as exc:
+        warnings.append({"stage": "c1", "error": "检索协议落盘失败：%s" % exc.message})
+        return None
+
+    counts = protocol_mod.search_counts(records)
+    paper_titles = {}
+    for paper in papers:
+        payload = paper.get("payload") or {}
+        title = _normalize_title(payload.get("title"))
+        if title:
+            paper_titles[title] = paper["id"]
+    included = {paper_titles.get(_normalize_title(row.get("title")))
+                for row in records if _normalize_title(row.get("title")) in paper_titles}
+    included_count = min(len(included), counts["deduped"])
+    counts = {"identified": counts["identified"], "deduped": counts["deduped"],
+              "screened": counts["deduped"], "eligible": included_count,
+              "included": included_count}
+    try:
+        screening = protocol_mod.build_screening_log(protocol_id, counts)
+        screening_path = protocol_mod.write_screening_log(data_dir, project_id, screening)
+    except protocol_mod.ProtocolError as exc:
+        warnings.append({"stage": "c1", "error": "筛查日志落盘失败：%s" % exc.message})
+        return None
+
+    works = []
+    for paper in papers:
+        payload = paper.get("payload") or {}
+        works.append({"workId": paper["id"], "title": payload.get("title") or "",
+                      "source": "arxiv", "year": payload.get("year")})
+    matrix = None
+    matrix_path = None
+    try:
+        matrix = coverage_matrix_mod.build_coverage_matrix(
+            protocol_doc, domain, works, [], records=records)
+        matrix_path = coverage_matrix_mod.write_coverage_matrix(data_dir, project_id, matrix)
+    except coverage_matrix_mod.CoverageMatrixError as exc:
+        warnings.append({"stage": "c1", "error": "覆盖矩阵生成失败：%s" % exc.message})
+
+    claim_ids = {claim["id"] for claim in claims}
+    window = ((protocol_doc.get("scope") or {}).get("timeWindow") or {})
+    gate_rows = []
+    for gap in gap_records:
+        payload = dict(gap.get("payload") or {})
+        dimension = payload.get("dimension")
+        if dimension not in dimension_ids:
+            gate_rows.append({"gapId": gap["id"], "gated": False,
+                              "status": payload.get("status"), "dimension": dimension,
+                              "reason": "gap 未声明领域评价维度，未进入 G0–G5"})
+            continue
+        payload["protocolId"] = protocol_doc["protocolId"]
+        payload["protocolSha256"] = protocol_mod.protocol_sha256(protocol_doc)
+        payload["screeningLogId"] = screening["protocolId"]
+        payload["screeningLogSha256"] = protocol_mod.screening_sha256(screening)
+        boundary = dict(payload.get("searchBoundary") or {})
+        rows = {row["workId"]: row for row in (matrix or {}).get("rows") or []}
+        justified = []
+        for work_id in payload.get("representativeWorkIds") or []:
+            row = rows.get(work_id)
+            year = row.get("year") if row else None
+            if row is None or year is None or _year_outside_window(year, window):
+                justified.append(work_id)
+        if justified:
+            boundary["justifiedOutOfWindowIds"] = justified
+        payload["searchBoundary"] = boundary
+        summary = ((matrix or {}).get("summary") or {}).get(dimension) or {}
+        if matrix is not None and summary.get("uncovered") is True:
+            payload["counterexampleSearch"] = {
+                "executed": True,
+                "queryIds": [row["id"] for row in protocol_doc["queries"]
+                             if row["dimension"] == dimension],
+                "sourcesOk": [row["id"] for row in protocol_doc["sources"]
+                              if row["status"] == "ok"],
+                "foundCount": 0,
+            }
+        try:
+            updated = gap_gate.screen_gap(payload, protocol_doc, screening, matrix,
+                                          claim_ids=claim_ids)
+        except gap_gate.GapGateError as exc:
+            report = gap_gate.gate_report(payload, protocol_doc, screening, matrix,
+                                          claim_ids=claim_ids)
+            gate = {key: report[key]["passed"] for key in gap_gate.GATE_KEYS}
+            gate["checkedAt"] = gap_gate.utc_now()
+            payload["gate"] = gate
+            payload["status"] = "candidate"
+            store.update_entity(project_id, "gap", gap["id"], payload)
+            failed = [key for key in gap_gate.GATE_KEYS if not gate[key]]
+            gate_rows.append({"gapId": gap["id"], "gated": True, "status": "candidate",
+                              "dimension": dimension, "failed": failed,
+                              "message": exc.message})
+        else:
+            store.update_entity(project_id, "gap", gap["id"], updated)
+            gate_rows.append({"gapId": gap["id"], "gated": True,
+                              "status": updated.get("status"), "dimension": dimension,
+                              "failed": []})
+
+    progress("C1 证据：协议 %s；矩阵 %s；gap 门槛 %d 条" % (
+        protocol_doc["protocolId"],
+        "%d 维/%d 行" % (len(matrix.get("dimensions") or []), len(matrix.get("rows") or []))
+        if matrix else "未生成",
+        len(gate_rows)))
+    return {
+        "protocolId": protocol_doc["protocolId"],
+        "protocolSha256": protocol_mod.protocol_sha256(protocol_doc),
+        "protocolPath": str(protocol_path),
+        "screeningLogPath": str(screening_path),
+        "screeningLogSha256": protocol_mod.screening_sha256(screening),
+        "counts": counts,
+        "queries": [{"id": row["id"], "dimension": row["dimension"]}
+                    for row in protocol_doc["queries"]],
+        "sources": [{"id": row.get("id"), "status": row.get("status"),
+                     "retrieved": row.get("retrieved"), "error": row.get("error"),
+                     "reason": row.get("reason")}
+                    for row in protocol_doc.get("sources") or []],
+        "matrixPath": str(matrix_path) if matrix_path else None,
+        "matrixRows": len((matrix or {}).get("rows") or []),
+        "matrixSummary": (matrix or {}).get("summary") or {},
+        "gates": gate_rows,
+    }
+
+
+def _c1_section(c1):
+    lines = ["## C1 空白证据（检索协议 / 筛查 / 覆盖矩阵 / G0–G5）", ""]
+    if not c1:
+        lines.append("本轮未生成 C1 证据（原因见警告）。")
+        lines.append("")
+        return lines
+    lines += [
+        "- 检索协议：`%s`（sha256 %s…）" % (c1["protocolId"], c1["protocolSha256"][:16]),
+        "- 筛查日志：identified %d / deduped %d / screened %d / eligible %d / included %d" % (
+            c1["counts"]["identified"], c1["counts"]["deduped"], c1["counts"]["screened"],
+            c1["counts"]["eligible"], c1["counts"]["included"]),
+        "- 口径：同一检索式按 %d 个评价维度归档，实际检索只执行一次；"
+        "未做逐条人工纳排，eligible 只计已纳入覆盖矩阵的工作。" % len(c1["queries"]),
+        "",
+        "| 来源 | 状态 | 返回 | 说明 |",
+        "| --- | --- | --- | --- |",
+    ]
+    for row in c1["sources"]:
+        lines.append("| %s | %s | %s | %s |" % (
+            row.get("id"), row.get("status"), row.get("retrieved") or 0,
+            (row.get("error") or row.get("reason") or "")[:100]))
+    lines += ["", "| 维度 | 结论 | 支持 | 反对 | 未测 | 检索覆盖 |",
+              "| --- | --- | --- | --- | --- | --- |"]
+    labels = {"support": "支持", "oppose": "反对", "weak": "弱", "untested": "未测",
+              "not-applicable": "不适用", "conflict": "证据冲突"}
+    for dimension_id, summary in (c1.get("matrixSummary") or {}).items():
+        uncovered = summary.get("uncovered")
+        coverage = ("未检出" if uncovered is True
+                    else "有命中" if uncovered is False else "未知")
+        lines.append("| %s | %s | %d | %d | %d | %s |" % (
+            dimension_id, labels.get(summary.get("verdict"), summary.get("verdict")),
+            summary.get("support", 0), summary.get("oppose", 0),
+            summary.get("untested", 0), coverage))
+    lines += ["", "| gap | 维度 | 门槛状态 | 未过关卡 |", "| --- | --- | --- | --- |"]
+    for row in c1["gates"]:
+        if not row.get("gated"):
+            lines.append("| %s | %s | 未进入门槛 | %s |" % (
+                row["gapId"], row.get("dimension") or "-", row.get("reason") or ""))
+        else:
+            lines.append("| %s | %s | %s | %s |" % (
+                row["gapId"], row.get("dimension"), row.get("status"),
+                "、".join(row.get("failed") or []) or "无"))
+    lines += ["", "> C1 只证明“在本次协议范围内未检出”，不证明世界上不存在；"
+                  "未过门槛的 gap 停在 candidate，不得据此继续写作。", ""]
+    return lines
 
 
 def _extraction_section(extraction):
@@ -423,7 +678,7 @@ def _shared_limitations_section(claims):
 
 
 def _report_markdown(topic, search, project, catalog, papers, claims, coverage, gaps, extraction,
-                     warnings, usage, unvisited):
+                     warnings, usage, unvisited, c1=None):
     lines = [
         "# 阶段一报告：%s" % topic,
         "",
@@ -458,7 +713,8 @@ def _report_markdown(topic, search, project, catalog, papers, claims, coverage, 
             continue
         lines.append("| %s | %s | %d | %d |" % (
             row["term"], row["status"], len(row["papers"]), row["claimCount"]))
-    lines += ["", "## 空白候选", ""]
+    lines += [""] + _c1_section(c1)
+    lines += ["## 空白候选", ""]
     if not gaps:
         lines.append("本轮未生成空白候选（证据不足）。")
     for gap in gaps:
