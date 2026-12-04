@@ -174,7 +174,16 @@ OPENAI_MODEL=gpt-4o-mini
 
 远程端点默认仍要求 key；内部网关确实无 key 时可用 `LLM_ALLOW_NO_KEY=1` 显式放行。探测只发一条最小请求，不写入任何项目数据。
 
-### MCP 宿主桥接（P1：阶段一抽取）
+### 模型双路径：`api` 与 `bridge`
+
+所有模型调用点只有两条路径，默认 `api`：
+
+- **`api`**：系统直连 OpenAI 兼容远程端点，从 `.env` / 环境变量读 key；不需要宿主。
+- **`bridge`**：只发任务、收结果，用宿主 harness 的额度；**不创建模型客户端、不读 key**，需要另起 `mcp_server.py` 由 agent 作答。
+
+`--llm-mode` 只接受这两个值；旧名 `direct` 在代码里按 `api` 的别名兼容。阶段一（`extract_claims`、`synthesize_gaps`）与阶段二（`build_candidate`、`build_diff_table`、`red_team`、`assess_ccf`、`design_experiment`、`contribution`、`query_expand`、`neighbors_rerank`）的全部调用点在两种模式下都已覆盖：bridge 下不存在“偷偷回落到直连”的路径，未接桥的调用点直接报错停住。每个 run 的 `stage1-*.json` / `stage2-*.json` 记录 `llmMode`、`model`、`usageSource`；bridge 另记 `bridgeStore`（任务与结果的可回读目录）。`--dry-run` 只写计划，不创建任何客户端。
+
+### MCP 宿主桥接（bridge 模式）
 
 让 harness 里的 agent 用自己的模型代替系统直连模型。系统只发任务、收结果，不调用模型、不读 key：
 
@@ -218,7 +227,7 @@ OPENAI_MODEL=gpt-4o-mini
     --run-id stage1-bridge-demo --check-invalid
 ```
 
-四个工具：`research_next_task`、`research_submit_result`、`research_task_status`、`research_validate_result`。任务与结果只写 `projects/<pid>/runs/mcp/<runId>/`；agent 不能提交 `verified`、`sourceSha256`、`entityId` 等系统字段，引文逐字回核、契约校验与落库仍在阶段代码里完成。P1 桥接 `extract_claims`，P6 已接入 `synthesize_gaps`；agent 超时或失败时空白归纳退回启发式并写 `gap-llm` 警告。其余调用点按方案 P 表逐步接入。
+四个工具：`research_next_task`、`research_submit_result`、`research_task_status`、`research_validate_result`。任务与结果只写 `projects/<pid>/runs/mcp/<runId>/`；agent 不能提交 `verified`、`sourceSha256`、`entityId` 等系统字段，引文逐字回核、契约校验与落库仍在阶段代码里完成。阶段一与阶段二的全部模型调用点都已接桥；agent 超时或失败时按调用点停住或降级并写警告，不静默伪造。
 
 ## 工作台：确认点与论文写作衔接
 
@@ -252,7 +261,13 @@ python entry.py audit --project prj-xxxxxxxx --limit 20
 ```
 
 `--confirm-continue` / `--authorize` 是研究者的显式确认；缺失时 CLI 分别以 `NEED_CONFIRMATION` / `NEED_AUTHORIZATION` 退出。
-实验结果状态由退出码判定（0→passed、3→negative、其他→failed），日志与哈希写回实验记录。
+
+实验隔离有两档，由 `--isolation auto|wsl|local` 选择：
+
+- `wsl`（真隔离，默认优先）：WSL root 下的 mount/net/pid 命名空间；项目整份复制后只读挂载，`/mnt` 遮蔽，网络只剩 `lo`，并加 `ulimit` 与 `timeout`。
+- `local`（fail-closed 降级）：探测不到真隔离时**默认拒绝执行**；只有同时加 `--consent-local`（当次显式同意）才在本机受限子进程运行，并在结果里标 `not-a-security-boundary`。
+
+每个实验的 `result` 记录 `isolationTier` 与 `isolationEvidenceSha256`（证据 JSON 在 run 目录，可复算）；退出码 0 只表示脚本正常退出，**不构成安全边界或研究结论**，隔离自检失败按 `failed` 记录。
 
 ## 负例护栏（M5）
 
@@ -261,7 +276,7 @@ python entry.py audit --project prj-xxxxxxxx --limit 20
 - **同义词漏检**：覆盖严格按 `domain/*.json` 的 `terms` / `synonymGroups` 计算；未登记别名显式落为 `uncovered`，不会假装已覆盖。
 - **已知已做反例**：跨源同 DOI 去重；差异表对每个 `neighborId` 都必须有行；高严重度撞题直接 `stop`。
 - **仅摘要防伪装**：交接包保留 `fullTextStatus`，统计 `metadataOnlyPapers`，对未绑定证据片段的主张逐条点名写入 `caveats`。
-- **沙箱失败/阴性路径**：默认 `not-run`；退出码 1 → `failed`；退出码 3 → `negative`；项目目录之外的脚本一律拒绝。
+- **沙箱失败/阴性路径**：默认 `not-run`；退出码 1 → `failed`；退出码 3 → `negative`；项目目录之外的脚本一律拒绝；无真隔离且未显式同意时 `ISOLATION_UNAVAILABLE` 拒绝执行。
 - **领域解耦**：核心 `app/*.py` 不含领域常量；`domain/example-bio.json` 提供非计算机模板（`completeness=seed`、`catalogReady=false`，不代表任何官方分级）。
 
 ## HTTP API（摘要）
@@ -310,7 +325,8 @@ app/diff.py       差异表与撞题风险
 app/adversarial.py 独立红队反证
 app/ccf.py        provisional CCF 适配评估
 app/experiment_design.py 最小实验设计
-app/runner.py     受限本地执行器（非安全边界）
+app/runner.py     实验执行器（真隔离优先，fail-closed 降级）
+app/isolation.py  隔离适配层（WSL 命名空间 / 本机受限进程 + 证据哈希）
 app/stage2.py     阶段二编排
 app/handoff.py    论文写作交接包（证据 + 决策 + 哈希）
 app/outline.py    论文大纲生成（不调用 LLM）
@@ -344,7 +360,7 @@ stage2.py    阶段二 CLI
 .\.venv\Scripts\python tests\acceptance_m5.py
 ```
 
-当前读数：单元测试 **273 全绿**；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**。
+当前读数：单元测试 **286 全绿**（另 1 个真实 WSL 隔离用例默认跳过，设 `RESEARCH_TEST_WSL=1` 才跑）；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**。
 
 ## 外部服务与凭据
 
