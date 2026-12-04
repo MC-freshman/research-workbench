@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import arxiv
 from . import checkpoint
+from .bridge import BridgeClient, BridgePending
 from .contracts import ContractSet
 from .coverage import build_coverage, now_iso, synthesize_gaps
 from .limitations import aggregate_limitations
@@ -43,7 +44,8 @@ def _sha256_file(path):
 
 
 def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=10,
-        max_chunks=4, use_llm=True, dry_run=False, run_id=None, resume=False, progress=None):
+        max_chunks=4, use_llm=True, dry_run=False, run_id=None, resume=False,
+        llm_mode="direct", progress=None):
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -85,6 +87,11 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         if client is None:
             client = ChatClient(model=model)
         return client
+
+    def client_for(call_site):
+        if llm_mode == "bridge" and call_site == "extract_claims":
+            return BridgeClient(data_dir, project_id, run_id, call_site)
+        return client_or_create()
 
     if checkpoint_doc and checkpoint_doc.get("search") and checkpoint_doc.get("entries"):
         search = checkpoint_doc["search"]
@@ -238,9 +245,19 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         pages_text = {page["page"]: page["text"] for page in pages}
         chunks = chunk_pages(pages, page_limit=page_limit)
         pending = []
+        paper_extraction_base = dict(extraction)
+        paper_usage_base = dict(usage_total)
         for chunk_index, chunk in enumerate(chunks[:max_chunks], 1):
             try:
-                extracted, stats = extract_claims(client_or_create(), entry, chunk, pages_text)
+                extracted, stats = extract_claims(client_for("extract_claims"),
+                                                  entry, chunk, pages_text)
+            except BridgePending:
+                extraction.clear()
+                extraction.update(paper_extraction_base)
+                usage_total.clear()
+                usage_total.update(paper_usage_base)
+                persist()
+                raise
             except Exception as exc:  # noqa: BLE001
                 warnings.append({"arxivId": arxiv_id, "stage": "extract",
                                  "chunk": chunk_index, "error": repr(exc)[:300]})
@@ -298,7 +315,8 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
             break
     if not gap_records:
         if use_llm and claims:
-            gaps, gap_stats = synthesize_gaps(client_or_create(), topic, claims, coverage, search_meta)
+            gaps, gap_stats = synthesize_gaps(client_for("synthesize_gaps"),
+                                              topic, claims, coverage, search_meta)
             add_usage(gap_stats.get("usage"))
             if gap_stats.get("error"):
                 warnings.append({"stage": "gap-llm", "error": gap_stats["error"]})
@@ -324,7 +342,8 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         "projectId": project_id,
         "topic": topic,
         "resumed": resumed,
-        "model": (client.model if client else None),
+        "llmMode": llm_mode,
+        "model": (client.model if client else ("harness-agent" if llm_mode == "bridge" else None)),
         "arxiv": {"query": search["query"], "total": search["total"], "selected": len(entries)},
         "papers": [{"id": p["id"], "title": p["payload"]["title"][:120],
                     "fullTextStatus": p["payload"]["fullTextStatus"]} for p in papers],

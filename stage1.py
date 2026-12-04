@@ -9,6 +9,7 @@ import argparse
 import json
 import sys
 
+from app.bridge import BridgePending
 from app.stage1 import run
 
 
@@ -25,13 +26,22 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="只写计划，不检索、不建实体")
     parser.add_argument("--run-id", default=None, help="指定运行编号，便于续跑")
     parser.add_argument("--resume", action="store_true", help="从最近未完成的检查点续跑")
+    parser.add_argument("--llm-mode", choices=("direct", "bridge"), default="direct",
+                        help="direct=系统直连模型；bridge=阶段一抽取交给宿主 agent")
     args = parser.parse_args(argv)
     try:
         summary = run(args.project, args.topic, data_dir=args.data_dir,
                       max_papers=args.max_papers, model=args.model, page_limit=args.pages,
                       max_chunks=args.max_chunks, use_llm=not args.no_llm,
                       dry_run=args.dry_run, run_id=args.run_id, resume=args.resume,
+                      llm_mode=args.llm_mode,
                       progress=lambda message: print("[stage1] " + message, file=sys.stderr))
+    except BridgePending as pending:
+        print(json.dumps({"stage": "stage1", "ok": True, "status": "waiting-for-agent",
+                          "runId": pending.run_id, "taskId": pending.task_id,
+                          "next": "启动 mcp_server.py 让 agent 取任务，完成后用 --resume 继续"},
+                         ensure_ascii=False, indent=1))
+        return 3
     except Exception as exc:  # noqa: BLE001
         print(json.dumps({"stage": "stage1", "ok": False,
                           "error": {"code": getattr(exc, "code", "STAGE1_FAILED"),

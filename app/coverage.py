@@ -5,6 +5,8 @@ import json
 import re
 from datetime import datetime, timezone
 
+from .bridge import BridgePending
+
 REGION_TYPES = {"uncovered", "partially-covered", "conflicting-evidence",
                 "context-gap", "measurement-gap", "not-detected"}
 GAP_SYSTEM = """你是严谨的科研空白审查员。只输出 JSON，不输出解释或 Markdown。
@@ -133,6 +135,8 @@ def synthesize_gaps(client, topic, claims, coverage, search_meta, max_gaps=4):
         payload, usage = client.complete_json(
             GAP_SYSTEM, json.dumps(prompt, ensure_ascii=False), temperature=0.2, max_tokens=2500)
         raw_gaps = payload.get("gaps") if isinstance(payload, dict) else []
+    except BridgePending:
+        raise
     except Exception as exc:  # noqa: BLE001 - LLM 失败时退回启发式
         return _heuristic_gaps(coverage, search_meta), {"error": repr(exc)[:200], "usage": {}}
     if not isinstance(raw_gaps, list):
