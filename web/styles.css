@@ -136,6 +136,31 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .entity-area { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 14px; }
 .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.entity-area .toolbar input[type="search"],
+.entity-area .toolbar select {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  background: #fff;
+  color: var(--ink);
+}
+.entity-area .toolbar input[type="search"] { flex: 1 1 120px; }
+.entity-area .toolbar select { flex: 0 1 120px; }
+.entity-count { margin: -2px 0 6px; }
+.advanced-fields {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.advanced-fields > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  user-select: none;
+}
+.advanced-fields[open] > summary { margin-bottom: 8px; color: var(--ink); }
 #editor {
   width: 100%;
   min-height: 340px;

@@ -15,6 +15,8 @@
     flow: { gaps: [], candidates: [], experiments: [], decisions: [] },
     handoffExported: false,
     formValues: null,
+    entityQuery: "",
+    entityStatus: "",
   };
 
   const el = (id) => document.getElementById(id);
@@ -29,6 +31,27 @@
     candidate: "候选研究点",
     experiment: "实验",
     decision: "决策",
+  };
+
+  /* 表单首屏只放判断与编辑最常用的字段，其余收进「更多字段」 */
+  const CORE_FIELDS = {
+    source: ["title", "kind", "url", "retrievedAt", "access", "trustTier"],
+    paper: ["title", "sourceId", "year", "venue", "fullTextStatus", "abstract"],
+    claim: ["text", "paperId", "kind", "status", "confidence", "spanIds"],
+    evidence_span: ["quote", "claimId", "locator", "verified"],
+    gap: ["statement", "regionType", "confidence", "priority", "status", "searchBoundary"],
+    candidate: ["gapId", "problemStatement", "falsifiableHypothesis", "contributionType", "ccfTarget", "status"],
+    experiment: ["candidateId", "design", "result", "sandbox"],
+    decision: ["candidateId", "experimentId", "verdict", "rationale"],
+  };
+
+  const STATUS_FIELD = {
+    paper: ["paper.fullTextStatus", "fullTextStatus"],
+    claim: ["claim.status", "status"],
+    gap: ["gap.status", "status"],
+    candidate: ["candidate.status", "status"],
+    experiment: ["experiment.result.state", "result.state"],
+    decision: ["decision.verdict", "verdict"],
   };
 
   const GLOBAL_FIELD_CN = {
@@ -289,6 +312,57 @@
   function catalogText(value) {
     const table = { seed: "种子目录（未全量）", partial: "部分目录", full: "全量目录" };
     return table[value] || value || "-";
+  }
+
+  function entityTitle(entity) {
+    const payload = entity.payload || {};
+    return String(payload.title || payload.statement || payload.text ||
+      payload.problemStatement || payload.rationale || payload.summary ||
+      typeName(entity.type)).slice(0, 80);
+  }
+
+  function entityStatusValue(entity) {
+    const payload = entity.payload || {};
+    if (entity.type === "paper") return payload.fullTextStatus || "";
+    if (entity.type === "experiment") return (payload.result || {}).state || "";
+    if (entity.type === "decision") return payload.verdict || "";
+    return payload.status || "";
+  }
+
+  function entityStatusText(entity, value) {
+    const pair = STATUS_FIELD[entity.type];
+    if (!pair || !value) return "";
+    const dot = pair[0].lastIndexOf(".");
+    if (dot < 0) return value;
+    return enumText(pair[0].slice(0, dot), pair[0].slice(dot + 1), value);
+  }
+
+  function hasValue(value) {
+    if (value === null || value === undefined) return false;
+    if (typeof value === "string") return value.trim() !== "";
+    if (Array.isArray(value)) return value.length > 0;
+    if (typeof value === "object") return Object.keys(value).length > 0;
+    return true;
+  }
+
+  function renderEntityStatusFilter() {
+    const select = el("entity-status-filter");
+    if (!select) return;
+    const values = [];
+    state.entities.forEach((entity) => {
+      const value = entityStatusValue(entity);
+      if (value && !values.includes(value)) values.push(value);
+    });
+    if (state.entityStatus && !values.includes(state.entityStatus)) state.entityStatus = "";
+    select.innerHTML = '<option value="">全部状态</option>';
+    values.sort().forEach((value) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = entityStatusText(state.entities.find((e) => entityStatusValue(e) === value), value);
+      if (state.entityStatus === value) option.selected = true;
+      select.appendChild(option);
+    });
+    select.disabled = values.length === 0;
   }
 
   function entitySummary(entity) {
@@ -856,21 +930,32 @@
 
   function renderEntities() {
     const list = el("entity-list");
+    const count = el("entity-count");
     list.innerHTML = "";
-    if (!state.entities.length) {
+    const query = state.entityQuery.trim().toLowerCase();
+    const rows = state.entities.filter((entity) => {
+      if (state.entityStatus && entityStatusValue(entity) !== state.entityStatus) return false;
+      if (!query) return true;
+      const haystack = [entity.id, entityTitle(entity), entitySummary(entity)]
+        .join(" ").toLowerCase();
+      return haystack.includes(query);
+    });
+    if (count) {
+      count.textContent = state.entities.length
+        ? "显示 " + rows.length + " / " + state.entities.length + " 条"
+        : "";
+    }
+    if (!rows.length) {
       const empty = document.createElement("li");
-      empty.textContent = "该类型暂无实体";
+      empty.textContent = state.entities.length ? "没有匹配的实体" : "该类型暂无实体";
       empty.className = "meta";
       list.appendChild(empty);
       return;
     }
-    state.entities.forEach((entity) => {
+    rows.forEach((entity) => {
       const item = document.createElement("li");
-      const title = entity.payload.title || entity.payload.statement || entity.payload.text ||
-        entity.payload.problemStatement || entity.payload.rationale ||
-        entity.payload.summary || typeName(entity.type);
       const head = document.createElement("strong");
-      head.textContent = String(title).slice(0, 80);
+      head.textContent = entityTitle(entity);
       item.appendChild(head);
       const meta = document.createElement("span");
       meta.className = "entity-meta";
@@ -928,6 +1013,7 @@
     const payload = await api(
       "/api/projects/" + state.project.id + "/entities/" + state.type + "?limit=200");
     state.entities = payload.entities || [];
+    renderEntityStatusFilter();
     renderEntities();
   }
 
@@ -1647,9 +1733,11 @@
     } catch (err) { /* 忽略镜像失败 */ }
   }
 
-  function renderProperties(container, type, schema, values, base, parents) {
+  function renderProperties(container, type, schema, values, base, parents, keys) {
     const props = schema.properties || {};
-    Object.keys(props).forEach((key) => {
+    const names = Array.isArray(keys) ? keys : Object.keys(props);
+    names.forEach((key) => {
+      if (!props[key]) return;
       const required = (schema.required || []).includes(key);
       renderField(container, type, key, props[key],
         values ? values[key] : undefined,
@@ -1872,7 +1960,28 @@
       form.appendChild(hint);
       return;
     }
-    renderProperties(form, state.type, schema, state.formValues, "", []);
+    const props = schema.properties || {};
+    const required = new Set(schema.required || []);
+    const core = (CORE_FIELDS[state.type] || Object.keys(props)).filter((key) => props[key]);
+    required.forEach((key) => {
+      if (props[key] && !core.includes(key)) core.push(key);
+    });
+    const extra = Object.keys(props).filter((key) => !core.includes(key));
+    renderProperties(form, state.type, schema, state.formValues, "", [], core);
+    if (extra.length) {
+      const details = document.createElement("details");
+      details.className = "advanced-fields";
+      const summary = document.createElement("summary");
+      const filled = extra.filter((key) => hasValue(state.formValues[key])).length;
+      summary.textContent = "更多字段（可选 " + extra.length + " 项" +
+        (filled ? "，已填写 " + filled + " 项" : "") + "）";
+      details.appendChild(summary);
+      const inner = document.createElement("div");
+      inner.className = "stack-gap";
+      renderProperties(inner, state.type, schema, state.formValues, "", [], extra);
+      details.appendChild(inner);
+      form.appendChild(details);
+    }
     syncJsonMirror();
   }
 
@@ -2317,6 +2426,14 @@
       }
     });
     el("apply-json").addEventListener("click", applyJson);
+    el("entity-search").addEventListener("input", (event) => {
+      state.entityQuery = event.target.value || "";
+      renderEntities();
+    });
+    el("entity-status-filter").addEventListener("change", (event) => {
+      state.entityStatus = event.target.value || "";
+      renderEntities();
+    });
     el("refresh-entities").addEventListener("click", () => loadEntities().catch((err) => showResult(err.message, false)));
     el("save-entity").addEventListener("click", saveEntity);
     el("delete-entity").addEventListener("click", deleteEntity);

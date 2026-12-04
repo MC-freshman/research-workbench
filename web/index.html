@@ -46,10 +46,15 @@
         <div class="entity-area">
           <div class="entity-list-wrap">
             <div class="toolbar">
+              <input id="entity-search" type="search" placeholder="搜索标题或内容" aria-label="搜索实体">
+              <select id="entity-status-filter" aria-label="按状态过滤">
+                <option value="">全部状态</option>
+              </select>
               <button id="new-entity">新建实体</button>
               <button id="template-entity" class="secondary">插入模板</button>
               <button id="refresh-entities" class="secondary">刷新</button>
             </div>
+            <p class="meta entity-count" id="entity-count"></p>
             <ul id="entity-list" class="entity-list"></ul>
           </div>
           <div class="editor-wrap">
