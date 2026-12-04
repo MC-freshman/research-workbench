@@ -195,6 +195,18 @@ OPENAI_MODEL=gpt-4o-mini
     --llm-mode bridge --run-id stage1-bridge-demo --max-papers 1 --resume
 ```
 
+阶段二桥接（P7，当前仅候选与差异）：
+
+```powershell
+.\.venv\Scripts\python stage2.py --project prj-xxxxxxxx --gap gap-xxxxxxxx `
+    --llm-mode bridge --run-id s2-bridge-demo
+# 依次回答 build_candidate、build_diff_table 两个任务
+.\.venv\Scripts\python stage2.py --project prj-xxxxxxxx --gap gap-xxxxxxxx `
+    --llm-mode bridge --run-id s2-bridge-demo --resume
+```
+
+阶段二在红队、CCF、实验设计尚未接桥，走到这些调用点会明确停住并保留检查点，不会直连模型或静默降级。
+
 验收/联调可用假 agent（不调用模型）：
 
 ```powershell
