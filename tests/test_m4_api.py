@@ -258,6 +258,28 @@ class M4ApiTests(unittest.TestCase):
         self.assertEqual(status, 409, body)
         self.assertEqual(body["error"]["code"], "CONFLICT")
 
+    def test_candidate_scores_reject_unknown_evidence(self):
+        project_id = self.new_project("候选评分-引用不存在")
+        gap = self.create(project_id, "gap", self.gap_payload())
+        payload = self.candidate_payload(gap["id"])
+        payload["scores"] = {"validity": {"value": 0.7, "rationale": "缺少依据",
+                                          "evidenceRefs": ["clm-00000000"]}}
+        status, body = self.request(
+            "POST", "/api/projects/%s/entities/candidate" % project_id, payload)
+        self.assertEqual(status, 422, body)
+        self.assertIn("evidenceRefs", body["error"]["message"])
+
+    def test_claim_conflicts_reject_unknown_claim(self):
+        project_id = self.new_project("claim 冲突-引用不存在")
+        payload = {"paperId": "pap-12345678", "text": "结论相反", "kind": "result",
+                   "status": "unverified",
+                   "conflicts": [{"againstClaimId": "clm-00000000", "grade": 4,
+                                  "reason": "相反", "comparableConditions": True}]}
+        status, body = self.request(
+            "POST", "/api/projects/%s/entities/claim" % project_id, payload)
+        self.assertEqual(status, 422, body)
+        self.assertIn("againstClaimId", body["error"]["message"])
+
     def test_decision_confirmation_blocks_missing_metrics_file(self):
         project_id = self.new_project("决策确认-指标文件缺失")
         gap = self.create(project_id, "gap", self.gap_payload())
