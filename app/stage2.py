@@ -237,7 +237,8 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
             client = ChatClient(model=model)
         return client
 
-    bridged_sites = ("build_candidate", "build_diff_table")
+    bridged_sites = ("build_candidate", "build_diff_table", "red_team",
+                     "assess_ccf", "design_experiment")
 
     def client_for(call_site):
         if llm_mode == "bridge":
@@ -418,6 +419,8 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         "runId": run_id,
         "projectId": project_id,
         "resumed": resumed,
+        "llmMode": llm_mode,
+        "model": (client.model if client else ("harness-agent" if llm_mode == "bridge" else None)),
         "gapId": gap["id"],
         "candidateId": candidate["id"],
         "experimentId": experiment["id"],

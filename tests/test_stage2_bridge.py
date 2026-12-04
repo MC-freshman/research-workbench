@@ -41,6 +41,14 @@ DIFF = {
     "overallRisk": "low",
     "summary": "仅部分重合",
 }
+REDTEAM = {"blocking": [], "overclaims": [], "checkedDimensions": ["novelty", "evaluation"]}
+CCF = {"rank": "B", "provisional": True, "venues": ["USENIX Security"],
+       "rationale": "系统安全方向匹配", "shortfalls": ["实验规模有限"]}
+DESIGN = {"baseline": "无权限绑定", "treatment": "绑定工具权限",
+          "ablations": ["去掉意图绑定"], "metrics": ["攻击成功率"],
+          "stoppingRule": "跑 3 次或达到阈值", "repetitions": 3,
+          "threatModel": "单轮提示注入", "negativeTests": ["正常指令不阻断"],
+          "scriptHint": "比较基线与处理的攻击成功率"}
 
 
 class Stage2BridgeTests(unittest.TestCase):
@@ -72,7 +80,7 @@ class Stage2BridgeTests(unittest.TestCase):
                           max_neighbors=1, llm_mode="bridge", run_id=self.run_id,
                           resume=resume)
 
-    def test_candidate_and_diff_pause_then_unbridged_stops(self):
+    def test_full_stage2_bridge_with_five_pauses(self):
         with self.assertRaises(BridgePending) as ctx:
             self._run()
         cp = checkpoint.load(self.store, self.pid, self.run_id, "stage2")
@@ -96,13 +104,44 @@ class Stage2BridgeTests(unittest.TestCase):
 
         self.assertEqual(self.bridge.submit_result(diff_ctx.exception.task_id, DIFF)["status"],
                          "accepted")
-        with self.assertRaises(Stage2Error) as stop:
+        with self.assertRaises(BridgePending) as red_ctx:
             self._run(resume=True)
-        self.assertIn("not bridged", str(stop.exception))
+        self.assertEqual(self.bridge.get_task(red_ctx.exception.task_id)["callSite"], "red_team")
+        self.assertEqual(self.bridge.submit_result(red_ctx.exception.task_id, REDTEAM)["status"],
+                         "accepted")
+
+        with self.assertRaises(BridgePending) as ccf_ctx:
+            self._run(resume=True)
+        self.assertEqual(self.bridge.get_task(ccf_ctx.exception.task_id)["callSite"], "assess_ccf")
+        self.assertEqual(self.bridge.submit_result(ccf_ctx.exception.task_id, CCF)["status"],
+                         "accepted")
+
+        with self.assertRaises(BridgePending) as design_ctx:
+            self._run(resume=True)
+        self.assertEqual(self.bridge.get_task(design_ctx.exception.task_id)["callSite"],
+                         "design_experiment")
+        self.assertEqual(self.bridge.submit_result(design_ctx.exception.task_id, DESIGN)["status"],
+                         "accepted")
+
+        summary = self._run(resume=True)
+        self.assertEqual(summary["llmMode"], "bridge")
+        self.assertEqual(summary["candidateId"], candidates[0]["id"])
+        self.assertTrue(summary["experimentId"])
+        self.assertTrue(summary["decisionId"])
         cp = checkpoint.load(self.store, self.pid, self.run_id, "stage2")
-        self.assertIn("diff", cp)
-        self.assertNotIn("redteam", cp)
+        self.assertTrue(cp["complete"])
         self.assertEqual(cp["diff"]["overallRisk"], "medium")
+        self.assertEqual(len(self.store.list_entities(self.pid, "experiment")), 1)
+        self.assertEqual(len(self.store.list_entities(self.pid, "decision")), 1)
+
+    def test_search_v2_unbridged_sites_stop(self):
+        candidate = self.store.create_entity(self.pid, "candidate", {
+            **CANDIDATE, "gapId": self.gap["id"], "status": "screened",
+            "nearestNeighborIds": []})
+        with self.assertRaises(Stage2Error) as stop:
+            run_stage2(self.pid, candidate_id=candidate["id"], data_dir=self.data_dir,
+                       search_v2=True, llm_mode="bridge", run_id="s2-searchv2")
+        self.assertIn("not bridged", str(stop.exception))
 
 
 if __name__ == "__main__":
