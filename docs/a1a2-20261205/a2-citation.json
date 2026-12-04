@@ -1,0 +1,37 @@
+{
+ "checkedAt": "2026-12-04T16:53:39Z",
+ "seed": {
+  "doi": "10.5281/zenodo.23306738",
+  "workId": "W7221547315",
+  "title": "Controls That Cannot Fail: Silent No-Op Security Checks in Open-Source Authorization and AI-Agent Tooling",
+  "seconds": 1.203
+ },
+ "forward": {
+  "count": 2,
+  "seconds": 1.533,
+  "url": "https://api.openalex.org/works?per-page=10&api_key=%3Credacted%3E&filter=cites%3AW7221547315",
+  "titles": [
+   "You Checked the Verb, Not the Noun: Authorization Bugs That Survive Code Review",
+   "Labelled outcomes of authorization vulnerability reports"
+  ]
+ },
+ "backward": {
+  "count": 10,
+  "seconds": 2.184,
+  "url": "https://api.openalex.org/works?per-page=10&api_key=%3Credacted%3E&filter=openalex_id%3AW2051725175%7CW2110911396%7CW2953675280%7CW3182110757%7CW4405469720%7CW4405601418%7CW7125502449%7CW7128422186%7CW7131361531%7CW7167680075",
+  "titles": [
+   "ETDI: Mitigating Tool Squatting and Rug Pull Attacks in Model Context Protocol (MCP) by Using OAuth-Enhanced Tool Definitions and Policy-Based Access Control",
+   "Rethinking software misconfigurations in the real world: an empirical study and literature analysis",
+   "Configuration Defects in Kubernetes",
+   "Mutation based improvement of security test case quality for broken access control",
+   "Empirical Evaluation of the Statement Deletion Mutation Operator",
+   "Why Crypto-detectors Fail: A Systematic Evaluation of Cryptographic Misuse Detection Techniques",
+   "Unicode TAG-Block Concealment of Tool-Metadata Payloads in the Model Context Protocol: An Approval-View Fidelity Gap Across Three Independent Server Implementations",
+   "On reduced neighborhood mutation analysis using a single mutagenic operator",
+   "Rotten Green Tests",
+   "Exploring Pseudo-Testedness: Empirically Evaluating Extreme Mutation Testing at the Statement Level"
+  ]
+ },
+ "degraded": false,
+ "errors": []
+}

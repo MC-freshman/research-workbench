@@ -1,0 +1,172 @@
+{
+ "knownDone": [
+  {
+   "id": "controlvalve",
+   "title": "ControlValve",
+   "identifier": "arXiv:2510.17276"
+  },
+  {
+   "id": "kaer",
+   "title": "Kaer",
+   "identifier": "arXiv:2611.24839"
+  },
+  {
+   "id": "agent-meltdowns",
+   "title": "Agent Meltdowns",
+   "identifier": "arXiv:2605.19149"
+  },
+  {
+   "id": "guardrail-dos",
+   "title": "Guardrail DoS",
+   "identifier": "arXiv:2606.14517"
+  },
+  {
+   "id": "adaptivecap",
+   "title": "AdaptiveCap",
+   "identifier": "MDPI 2079-9292/15/21/5011"
+  },
+  {
+   "id": "toma",
+   "title": "TOMA",
+   "identifier": "arXiv:2512.04129"
+  },
+  {
+   "id": "flowsteer",
+   "title": "FLOWSTEER",
+   "identifier": "arXiv:2605.11514"
+  },
+  {
+   "id": "commit-time-authz",
+   "title": "Commit-Time AuthZ",
+   "identifier": "arXiv:2607.10487"
+  }
+ ],
+ "knownCount": 8,
+ "searchV2": {
+  "runId": "s2-a1-20261205",
+  "status": "failed-after-neighbors",
+  "queries": [
+   "智能电网中未检测到的故障区域故障识别准确率低。",
+   "智能电网故障检测准确率提升方法"
+  ],
+  "candidateProblem": "在智能电网中，研究基于机器学习的故障检测方法……",
+  "neighborCount": 8,
+  "neighborTitles": [
+   "配电网中的电力故障检测与自动恢复技术",
+   "cirosantilli/x86-bare-metal-examples",
+   "智能电网配电线路的故障与对策分析",
+   "cirosantilli/china-dictatorship",
+   "人工智能在广电网络故障诊断与维护中的实践研究",
+   "gege-circle/.github",
+   "矿山机电设备故障的检测技术分析",
+   "市域郊铁路接触网故障检测与预警系统研究"
+  ],
+  "detected": [],
+  "recall": 0.0,
+  "usage": {
+   "prompt_tokens": 784,
+   "completion_tokens": 557,
+   "total_tokens": 1341
+  },
+  "rerankStatus": "degraded",
+  "sources": [
+   {
+    "source": "openalex",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "source": "arxiv",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "source": "github-code",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "source": "github-repo",
+    "status": "ok",
+    "error": null
+   },
+   {
+    "source": "semanticscholar",
+    "status": "unavailable",
+    "error": "S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')"
+   },
+   {
+    "source": "nvd",
+    "status": "ok",
+    "error": null
+   }
+  ],
+  "failure": "邻居检索完成后，下一次模型调用返回 HTTP 400 contentFilter；检查点无 diff，中止在 build_diff_table 之前。"
+ },
+ "baseSearchControl": {
+  "queries": "silent no-op security gate UNDECIDED fail-open AI agent tooling",
+  "neighborCount": 8,
+  "neighborTitles": [
+   "Don't Let AI Agents YOLO Your Files: Information and Control in Agent-Native Filesystems",
+   "internal/gateway/agent_hook.go",
+   "EnterpriseSim: A Transactional Gym and Benchmark for AI Agent Reliability",
+   "PACE: Provenance-Aware Capability Enforcement for Tool-Using LLM Agents",
+   "CHANGELOG.md",
+   "Stop Means Stop: Measuring and Repairing the Enforcement Gap in Agent-Framework Control Primitives",
+   "CHANGELOG.md",
+   "Agentic Quantum Architecture (AQA): A Formal Hybrid Architecture for Agentic Quantum–Classical Computation"
+  ],
+  "detected": [],
+  "recall": 0.0,
+  "sources": [
+   {
+    "source": "openalex",
+    "status": "ok",
+    "error": null,
+    "retries": null,
+    "degraded": null
+   },
+   {
+    "source": "arxiv",
+    "status": "ok",
+    "error": null,
+    "retries": null,
+    "degraded": null
+   },
+   {
+    "source": "github-code",
+    "status": "ok",
+    "error": null,
+    "retries": null,
+    "degraded": null
+   },
+   {
+    "source": "github-repo",
+    "status": "ok",
+    "error": null,
+    "retries": null,
+    "degraded": null
+   },
+   {
+    "source": "semanticscholar",
+    "status": "ok",
+    "error": null,
+    "retries": null,
+    "degraded": null
+   },
+   {
+    "source": "nvd",
+    "status": "ok",
+    "error": null,
+    "retries": null,
+    "degraded": null
+   }
+  ]
+ },
+ "caveats": [
+  "known-done 集来自 b99 源文档 failplan.md 的 8 条相关工作，不在 b99 SQLite 的 4 篇全文内。",
+  "search-v2 的候选被 glm-4-flash 生成为智能电网故障检测，与 FailPlan 主题无关；未调参、未换模型重跑。",
+  "base-search 对照组零 LLM，查询正确且来源均 ok，但仍未检出这 8 条；说明关键词路径对该集合的召回同样是 0。",
+  "8 条多为 2026 年 arXiv/MDPI 条目，OpenAlex 索引与查询词覆盖都可能不足；本读数只代表本次查询与来源。"
+ ]
+}

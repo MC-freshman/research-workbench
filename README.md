@@ -369,7 +369,7 @@ stage2.py    阶段二 CLI
 .\.venv\Scripts\python tests\acceptance_m5.py
 ```
 
-当前读数：单元测试 **286 全绿**（另 1 个真实 WSL 隔离用例默认跳过，设 `RESEARCH_TEST_WSL=1` 才跑）；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**。
+当前读数：单元测试 **301 全绿**（另 1 个真实 WSL 隔离用例默认跳过，设 `RESEARCH_TEST_WSL=1` 才跑）；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**。
 
 ## 外部服务与凭据
 

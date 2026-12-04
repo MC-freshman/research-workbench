@@ -1,0 +1,166 @@
+{
+ "query": "silent no-op security gate UNDECIDED fail-open AI agent tooling",
+ "sources": [
+  {
+   "source": "openalex",
+   "status": "ok",
+   "error": null,
+   "retries": null,
+   "degraded": null
+  },
+  {
+   "source": "arxiv",
+   "status": "ok",
+   "error": null,
+   "retries": null,
+   "degraded": null
+  },
+  {
+   "source": "github-code",
+   "status": "ok",
+   "error": null,
+   "retries": null,
+   "degraded": null
+  },
+  {
+   "source": "github-repo",
+   "status": "ok",
+   "error": null,
+   "retries": null,
+   "degraded": null
+  },
+  {
+   "source": "semanticscholar",
+   "status": "ok",
+   "error": null,
+   "retries": null,
+   "degraded": null
+  },
+  {
+   "source": "nvd",
+   "status": "ok",
+   "error": null,
+   "retries": null,
+   "degraded": null
+  }
+ ],
+ "neighbors": [
+  {
+   "source": "openalex",
+   "sourceId": "W7214754581",
+   "kind": "paper",
+   "title": "Don't Let AI Agents YOLO Your Files: Information and Control in Agent-Native Filesystems",
+   "year": 2026,
+   "venue": "ACM SIGOPS Symposium on Operating Systems Principles (SOSP)",
+   "url": "https://doi.org/10.1145/3830418.3843858",
+   "doi": "10.1145/3830418.3843858",
+   "abstract": "AI coding agents regularly misuse their filesystem access, causing data corruption, loss, and leakage. We conduct the first systematic study of this problem through an analysis of 290 public reports. Our study reveals two fundamental gaps: users and agents have limited information about filesystem effects and insufficient control over them. To close these gaps, we propose to shift information and control from agents to filesystems. We introduce agent-native filesystems and identify three primitives they should provide: introspect effects, undo mutations, and gate accesses. These primitives let agents operate autonomously while reserving user interaction for sensitive accesses and final review. We build YoloFS, an agent-native filesystem. YoloFS stages mutations until the user commits them, snapshots intermediate states for agent self-correction, and uses progressive permission to let users adapt access rules during execution. We evaluate YoloFS with a new methodology that captures interactions among the user, agent, and filesystem. On 11 tasks with hidden side effects, YoloFS enables agents to self-correct in 8 and stages all mutations for user review. On 112 routine tasks, YoloFS ",
+   "tier": "metadata",
+   "sources": [
+    "openalex"
+   ],
+   "neighborId": "nb-01"
+  },
+  {
+   "source": "github-code",
+   "sourceId": "cisco-ai-defense/defenseclaw:internal/gateway/agent_hook.go",
+   "kind": "code",
+   "title": "internal/gateway/agent_hook.go",
+   "year": null,
+   "venue": "cisco-ai-defense/defenseclaw",
+   "url": "https://github.com/cisco-ai-defense/defenseclaw/blob/4888ae1cd75a9ea14fe8f3c8a763222dd3e16795/internal/gateway/agent_hook.go",
+   "abstract": "",
+   "tier": "code",
+   "neighborId": "nb-02"
+  },
+  {
+   "source": "semanticscholar",
+   "sourceId": "474b3c30d1035f144e24c42b53c938748f0bbef2",
+   "kind": "paper",
+   "title": "EnterpriseSim: A Transactional Gym and Benchmark for AI Agent Reliability",
+   "year": 2026,
+   "venue": "",
+   "url": "https://www.semanticscholar.org/paper/474b3c30d1035f144e24c42b53c938748f0bbef2",
+   "doi": null,
+   "abstract": "Most AI agent benchmarks test agents in single-actor settings. If an agent calls tools and closes a ticket, it passes. Production enterprise systems behave differently. An agent can satisfy a user's request while breaking the database, such as duplicating a refund after a network timeout, overwriting a concurrent security patch, or acting on a frozen account. To solve this problem, we introduce EnterpriseSim, an open-source, PostgreSQL-based gym of 83 tasks (30 single-incident, 53 with 2+ hazards) across six connected departments. It injects ambiguous timeouts, runs four live background worker bots over shared records, evaluates SQL state directly without LLM judges, and replays every run deterministically. We run 3,619 episodes in total and find four main results. First, under guided prompts on these 53 multi-hazard tasks, model pass rates span 47.2% to 98.1%, yet none of the 7 evaluated models pass a concurrent security patch race unguarded. Second, switching to vague inbox alerts, 55-tool consoles, distraction tickets, and live contention drops every model by 10pp to 30pp, lowering the top model from 95% to 65%. Third, across seven runtime safety layers, a commit gate before Pos",
+   "tier": "metadata",
+   "sources": [
+    "semanticscholar"
+   ],
+   "neighborId": "nb-03"
+  },
+  {
+   "source": "openalex",
+   "sourceId": "W7216289026",
+   "kind": "paper",
+   "title": "PACE: Provenance-Aware Capability Enforcement for Tool-Using LLM Agents",
+   "year": 2026,
+   "venue": "arXiv",
+   "url": "https://doi.org/10.48550/arxiv.2610.01349",
+   "doi": "10.48550/arxiv.2610.01349",
+   "abstract": "Tool-using large language model (LLM) agents turn generated text into real side effects, so poisoned tool metadata, retrieved pages, memory, and reusable skills can steer the next call. Vetting an artifact before admission does not settle this. A safe variant and a leaking variant can produce the same admission evidence, and a sound gate then cannot relax that site for either. We make that condition precise, which leaves the last boundary a deployment can still act on. We present Provenance-Aware Capability Enforcement (PACE), which mediates every tool call immediately before it executes. Path confinement proposes an executable cut of represented influence paths, while capability and effect verification checks schema-defined effects against authority compiled from the authenticated request. We distinguish the certified execution contract from the evaluated configuration, which can restore an authorized call after a proposed block or apply a declared repair. Confinement requires the final action to preserve the certified cut. On eight executable agent-security benchmarks with three target-model families, the evaluated configuration gives strictly lowest attack success in 62 of 79 el",
+   "tier": "metadata",
+   "sources": [
+    "openalex"
+   ],
+   "neighborId": "nb-04"
+  },
+  {
+   "source": "github-code",
+   "sourceId": "alirezarezvani/claude-skills:CHANGELOG.md",
+   "kind": "code",
+   "title": "CHANGELOG.md",
+   "year": null,
+   "venue": "alirezarezvani/claude-skills",
+   "url": "https://github.com/alirezarezvani/claude-skills/blob/40b19f35dbeb989f87fae219f700cbc7af635a61/CHANGELOG.md",
+   "abstract": "",
+   "tier": "code",
+   "neighborId": "nb-05"
+  },
+  {
+   "source": "openalex",
+   "sourceId": "W7169508870",
+   "kind": "paper",
+   "title": "Stop Means Stop: Measuring and Repairing the Enforcement Gap in Agent-Framework Control Primitives",
+   "year": 2026,
+   "venue": "IEEE Access",
+   "url": "https://doi.org/10.1109/access.2026.3740448",
+   "doi": "10.1109/access.2026.3740448",
+   "abstract": "Production LLM-agent frameworks ship control primitives -- human-in-the-loop approval gates, run cancellation, and execution timeouts -- whose names and documentation imply barrier semantics: while a run is paused, cancelled, or timed out, no gated side effect executes. This contract holds on none of six widely used open-source frameworks. Model-free differential probes isolate a recurring sibling leak -- an approval gate suspends its own branch while a sibling's effect executes during the pause, defeating rejection -- in every framework shipping a pre-execution gate (five of six, four execution models, two language runtimes), and confirm replay double-execution, cancellation orphans, and timeout zombies. The hazard is reachable: frontier models emit the leak-triggering plan shape at rates up to 14%, and live models driving unmodified frameworks leak 215 of 1,200 runs (P(leak | emitted)=1.00); on naturalistic tau-bench episodes models serialize writes -- the everyday gap is latent -- while injection induces it deterministically and a 13-incident public corpus corroborates the replay and cancellation failures. We repair the gaps with SOUNDGATE, an environment-external Rust gate thro",
+   "tier": "metadata",
+   "sources": [
+    "openalex"
+   ],
+   "neighborId": "nb-06"
+  },
+  {
+   "source": "github-code",
+   "sourceId": "Atmosphere/atmosphere:CHANGELOG.md",
+   "kind": "code",
+   "title": "CHANGELOG.md",
+   "year": null,
+   "venue": "Atmosphere/atmosphere",
+   "url": "https://github.com/Atmosphere/atmosphere/blob/937c1edf4b072d96cccc3fa2998838c21b46254c/CHANGELOG.md",
+   "abstract": "",
+   "tier": "code",
+   "neighborId": "nb-07"
+  },
+  {
+   "source": "openalex",
+   "sourceId": "W7225088496",
+   "kind": "paper",
+   "title": "Agentic Quantum Architecture (AQA): A Formal Hybrid Architecture for Agentic Quantum–Classical Computation",
+   "year": 2026,
+   "venue": "Zenodo (CERN European Organization for Nuclear Research)",
+   "url": "https://doi.org/10.5281/zenodo.23898212",
+   "doi": "10.5281/zenodo.23898212",
+   "abstract": "Agentic Quantum Architecture (AQA) is a layered, formally specified architecture in which an autonomous agent decides, per operation and under explicit uncertainty, whether a computation should run on classical hardware, on a classical simulation of a quantum circuit, or on a physical quantum processor, and accepts no result that has not passed an independent check. AQA treats the quantum processor as a scarce, noisy, probabilistic co-processor reached through compilation, queueing, and sampling, not as a substrate for agent reasoning. The architecture comprises eight layers across four planes: agentic intelligence, planning and decision, classical computation, quantum computation, quantum-classical coordination, memory and state, verification and reliability, and security and governance. We formalize a unified agent state, a belief-space action-selection rule grounded in rational metareasoning, a 10-field typed Quantum Workload Specification (QWS), an end-to-end cost and latency model for routing, a statistical measurement-to-evidence pipeline, and formal acceptance conditions for computational results. The core mechanism is a conservative lower-confidence-bound (LCB) routing rule",
+   "tier": "metadata",
+   "sources": [
+    "openalex"
+   ],
+   "neighborId": "nb-08"
+  }
+ ],
+ "insufficient": false
+}
