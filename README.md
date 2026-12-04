@@ -195,6 +195,15 @@ OPENAI_MODEL=gpt-4o-mini
     --llm-mode bridge --run-id stage1-bridge-demo --max-papers 1 --resume
 ```
 
+验收/联调可用假 agent（不调用模型）：
+
+```powershell
+.\.venv\Scripts\python tools\mcp_fake_agent.py --project prj-xxxxxxxx `
+    --run-id stage1-bridge-demo --answer-file answer.json
+.\.venv\Scripts\python tools\mcp_fake_agent.py --project prj-xxxxxxxx `
+    --run-id stage1-bridge-demo --check-invalid
+```
+
 四个工具：`research_next_task`、`research_submit_result`、`research_task_status`、`research_validate_result`。任务与结果只写 `projects/<pid>/runs/mcp/<runId>/`；agent 不能提交 `verified`、`sourceSha256`、`entityId` 等系统字段，引文逐字回核、契约校验与落库仍在阶段代码里完成。P1 只桥接 `extract_claims`；桥接模式下阶段一的空白归纳退回启发式并写 `gap-llm` 警告，不会因为本地没有模型 key 而崩溃。其余调用点按方案 P 表逐步接入。
 
 ## 工作台：确认点与论文写作衔接
