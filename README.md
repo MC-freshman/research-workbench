@@ -124,6 +124,24 @@ python run.py              # 启动工作台 http://127.0.0.1:8765/
 
 追加 `--citation-expansion` 会再做一跳 OpenAlex 引文扩展（前向引用 + 后向参考，种子默认 2 条，默认关闭），并在报告中登记跳数、种子、前后向条数，以及 `near / far / very-far / unknown` 距离分层；引文来源不可用时标为降级，不伪造结果。
 
+距离分层同时就是最近邻的分组（taxonomy）：`near / far / very-far / unknown / input` 直接复用 facet 分数，不另叠一层排序；阶段二报告会增加一张分组表，并标出每条的类型（paper/code/repo/vuln）。
+
+### 领域过程脚手架
+
+`domain/*.json` 的 `processTemplates` 提供书面程序模板：从空白到候选、实验预登记、论文写作交接，各含阶段、产物、审稿角色与停止规则。`GET /api/domain` 会返回完整模板；核心 `app/*.py` 不写任何领域常量。
+
+### 本地模型端点
+
+`llm.py` 是 OpenAI 兼容客户端。本地端点（`localhost / 127.0.0.1 / ::1 / 0.0.0.0`）**可以不带 API key**，也不会发送 `Authorization` 头：
+
+```powershell
+# 探测本地 Ollama / vLLM 等端点；--no-key 强制不带凭据
+.\.venv\Scripts\python entry.py llm-probe --base-url http://127.0.0.1:11434/v1 `
+    --model qwen2.5 --no-key
+```
+
+远程端点默认仍要求 key；内部网关确实无 key 时可用 `LLM_ALLOW_NO_KEY=1` 显式放行。探测只发一条最小请求，不写入任何项目数据。
+
 ## 工作台：确认点与论文写作衔接
 
 `python run.py` 打开的页面包含：

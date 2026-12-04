@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import runner
 from .handoff import build_handoff, write_handoff
+from .llm import probe as probe_llm
 from .outline import build_outline, write_outline
 from .server import ROOT, build_api
 
@@ -82,6 +83,14 @@ def main(argv=None):
     audit.add_argument("--project", required=True)
     audit.add_argument("--limit", type=int, default=20)
 
+    llm_probe = sub.add_parser("llm-probe")
+    llm_probe.add_argument("--base-url", default=None)
+    llm_probe.add_argument("--model", default=None)
+    llm_probe.add_argument("--api-key", default=None)
+    llm_probe.add_argument("--no-key", action="store_true",
+                           help="本地端点：强制不发送 Authorization")
+    llm_probe.add_argument("--timeout", type=int, default=30)
+
     args = parser.parse_args(argv)
     try:
         api = build_api(Path(args.data_dir))
@@ -94,6 +103,11 @@ def main(argv=None):
             payload = api.health()
             _print(payload)
             return 0 if payload["status"] == "ok" else 2
+        if args.command == "llm-probe":
+            result = probe_llm(args.base_url, args.model, args.api_key,
+                               args.timeout, no_key=args.no_key)
+            _print(result)
+            return 0 if result.get("ok") else 2
         if args.command == "init-project":
             _print(api.store.create_project(args.name, args.domain, args.description))
             return 0

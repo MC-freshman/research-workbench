@@ -9,6 +9,7 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -72,16 +73,39 @@ def extract_json(text):
     raise LLMJsonError("model returned no JSON object: " + cleaned[:300], cleaned)
 
 
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+
+
+def is_local_endpoint(url):
+    try:
+        host = urllib.parse.urlparse(str(url or "")).hostname
+    except ValueError:
+        return False
+    return host in LOCAL_HOSTS
+
+
 class ChatClient:
-    def __init__(self, api_key=None, base_url=None, model=None, timeout=180):
+    def __init__(self, api_key=None, base_url=None, model=None, timeout=180,
+                 allow_no_key=None):
         env = load_env()
-        self.api_key = api_key or env.get("ZHIPU_API_KEY")
         self.base_url = (base_url or env.get("ZHIPU_BASE_URL")
                          or "https://open.bigmodel.cn/api/paas/v4").rstrip("/")
         self.model = model or env.get("ZHIPU_MODEL") or "glm-4-flash"
         self.timeout = timeout
-        if not self.api_key:
-            raise LLMError("ZHIPU_API_KEY is missing (project .env or environment)")
+        raw_key = api_key if api_key is not None else env.get("ZHIPU_API_KEY")
+        if raw_key:
+            self.api_key = raw_key
+        else:
+            allowed = allow_no_key
+            if allowed is None:
+                allowed = (is_local_endpoint(self.base_url)
+                           or str(env.get("LLM_ALLOW_NO_KEY") or "").strip().lower()
+                           in ("1", "true", "yes"))
+            if not allowed:
+                raise LLMError(
+                    "ZHIPU_API_KEY is missing (project .env or environment); "
+                    "local endpoints may omit the key, otherwise set LLM_ALLOW_NO_KEY=1")
+            self.api_key = ""
 
     def chat(self, messages, temperature=0.2, max_tokens=4000, retries=2):
         body = {
@@ -93,11 +117,12 @@ class ChatClient:
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
         last_error = None
         for attempt in range(retries + 1):
+            headers = {"Content-Type": "application/json"}
+            if self.api_key:
+                headers["Authorization"] = "Bearer " + self.api_key
             request = urllib.request.Request(
                 self.base_url + "/chat/completions", data=data,
-                headers={"Content-Type": "application/json",
-                         "Authorization": "Bearer " + self.api_key},
-                method="POST")
+                headers=headers, method="POST")
             try:
                 with urllib.request.urlopen(request, timeout=self.timeout) as response:
                     payload = json.loads(response.read())
@@ -147,3 +172,24 @@ class ChatClient:
             except (KeyError, IndexError) as exc:
                 raise LLMError("repair response shape invalid") from exc
             return extract_json(repaired), (repair.get("usage") or {})
+
+
+def probe(base_url=None, model=None, api_key=None, timeout=30, no_key=False):
+    """最小连通性探测：本地端点常无 API key，这里显式允许并记录 noKey。"""
+    try:
+        client = ChatClient(api_key="" if no_key else api_key, base_url=base_url,
+                            model=model, timeout=timeout,
+                            allow_no_key=True if no_key else None)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "baseUrl": base_url, "model": model, "noKey": None,
+                "error": str(exc)[:300]}
+    try:
+        payload = client.chat([{"role": "user", "content": "回复 ok"}],
+                              temperature=0.0, max_tokens=8, retries=0)
+        content = payload["choices"][0]["message"]["content"]
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "baseUrl": client.base_url, "model": client.model,
+                "noKey": not bool(client.api_key), "error": str(exc)[:300]}
+    return {"ok": True, "baseUrl": client.base_url, "model": client.model,
+            "noKey": not bool(client.api_key), "content": str(content or "")[:120],
+            "usage": payload.get("usage") or {}}
