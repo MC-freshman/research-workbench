@@ -224,6 +224,333 @@
     return table && table[value] ? table[value] : value;
   }
 
+  /* ---------- 安全 Markdown 渲染（零依赖） ---------- */
+  function escapeHtml(text) {
+    return String(text === null || text === undefined ? "" : text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeUrl(raw) {
+    const url = String(raw || "").trim();
+    if (/^https?:\/\//i.test(url) || url.startsWith("#") || url.startsWith("/")) return url;
+    return "#";
+  }
+
+  function renderInline(raw) {
+    let text = escapeHtml(raw);
+    const codes = [];
+    text = text.replace(/`([^`]+)`/g, (_, code) => {
+      codes.push(code);
+      return "\u0000C" + (codes.length - 1) + "\u0000";
+    });
+    text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) =>
+      '<a href="' + escapeHtml(safeUrl(url)) +
+      '" target="_blank" rel="noopener noreferrer">' + label + "</a>");
+    text = text.replace(/\u0000C(\d+)\u0000/g,
+      (_, index) => "<code>" + (codes[Number(index)] || "") + "</code>");
+    return text;
+  }
+
+  function renderMarkdown(markdown) {
+    const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n");
+    const html = [];
+    const headings = [];
+    let index = 0;
+    let headingSeq = 0;
+
+    const isBlank = (line) => !line.trim();
+    const isFence = (line) => /^```/.test(line.trim());
+    const isHeading = (line) => /^(#{1,6})\s+/.test(line);
+    const isQuote = (line) => /^\s*>/.test(line);
+    const isList = (line) => /^\s*([-*]|\d+\.)\s+/.test(line);
+    const isRule = (line) => /^\s*([-*_])\s*(\1\s*){2,}$/.test(line);
+
+    function isTableStart(at) {
+      return /^\|/.test(lines[at].trim()) && at + 1 < lines.length &&
+        /^\|?[\s:|-]*-{3,}[\s:|-]*\|?$/.test(lines[at + 1].trim());
+    }
+
+    function isBlockStart(line) {
+      return isFence(line) || isHeading(line) || isQuote(line) ||
+        isRule(line) || isList(line) || /^\|/.test(line.trim());
+    }
+
+    function splitRow(row) {
+      let text = row.trim();
+      if (text.startsWith("|")) text = text.slice(1);
+      if (text.endsWith("|")) text = text.slice(0, -1);
+      return text.split("|").map((cell) => cell.trim());
+    }
+
+    function renderTable(header, rows) {
+      const head = "<thead><tr>" +
+        header.map((cell) => "<th>" + renderInline(cell) + "</th>").join("") +
+        "</tr></thead>";
+      const body = rows.length
+        ? "<tbody>" + rows.map((row) =>
+          "<tr>" + header.map((_, cellIndex) =>
+            "<td>" + renderInline(row[cellIndex] || "") + "</td>").join("") + "</tr>").join("") + "</tbody>"
+        : "";
+      return '<div class="md-table-wrap"><table>' + head + body + "</table></div>";
+    }
+
+    while (index < lines.length) {
+      const line = lines[index];
+      if (isBlank(line)) { index++; continue; }
+
+      if (isFence(line)) {
+        const code = [];
+        index++;
+        while (index < lines.length && !isFence(lines[index])) {
+          code.push(lines[index]);
+          index++;
+        }
+        index++;
+        html.push('<pre class="md-code"><code>' + escapeHtml(code.join("\n")) + "</code></pre>");
+        continue;
+      }
+
+      const heading = line.match(/^(#{1,6})\s+(.*)$/);
+      if (heading) {
+        const level = heading[1].length;
+        const text = heading[2].trim();
+        const id = "report-h-" + (++headingSeq);
+        headings.push({ level, text: text.replace(/[*`]/g, ""), id });
+        html.push("<h" + level + ' id="' + id + '">' + renderInline(text) + "</h" + level + ">");
+        index++;
+        continue;
+      }
+
+      if (isTableStart(index)) {
+        const header = splitRow(lines[index]);
+        const rows = [];
+        index += 2;
+        while (index < lines.length && /^\|/.test(lines[index].trim())) {
+          rows.push(splitRow(lines[index]));
+          index++;
+        }
+        html.push(renderTable(header, rows));
+        continue;
+      }
+
+      if (isQuote(line)) {
+        const quoted = [];
+        while (index < lines.length && isQuote(lines[index])) {
+          quoted.push(lines[index].replace(/^\s*>\s?/, ""));
+          index++;
+        }
+        html.push('<blockquote class="md-quote">' +
+          quoted.filter((text) => text.trim())
+            .map((text) => "<p>" + renderInline(text) + "</p>").join("") +
+          "</blockquote>");
+        continue;
+      }
+
+      if (isRule(line)) { html.push("<hr>"); index++; continue; }
+
+      if (isList(line)) {
+        const ordered = /^\s*\d+\.\s+/.test(line);
+        const items = [];
+        while (index < lines.length && isList(lines[index])) {
+          items.push(lines[index].replace(/^\s*([-*]|\d+\.)\s+/, ""));
+          index++;
+        }
+        const tag = ordered ? "ol" : "ul";
+        html.push("<" + tag + ">" +
+          items.map((item) => "<li>" + renderInline(item) + "</li>").join("") +
+          "</" + tag + ">");
+        continue;
+      }
+
+      const paragraph = [line];
+      index++;
+      while (index < lines.length && !isBlank(lines[index]) && !isBlockStart(lines[index])) {
+        paragraph.push(lines[index]);
+        index++;
+      }
+      html.push("<p>" + renderInline(paragraph.join(" ")) + "</p>");
+    }
+    return { html: html.join("\n"), headings };
+  }
+
+  function renderToc(headings) {
+    const nav = el("report-toc");
+    nav.innerHTML = "";
+    const items = (headings || []).filter((item) => item.level >= 2);
+    if (items.length < 2) {
+      nav.hidden = true;
+      return;
+    }
+    const title = document.createElement("div");
+    title.className = "report-toc-title";
+    title.textContent = "目录";
+    nav.appendChild(title);
+    const list = document.createElement("ol");
+    items.forEach((item) => {
+      const li = document.createElement("li");
+      li.className = "toc-level-" + item.level;
+      const link = document.createElement("a");
+      link.href = "#" + item.id;
+      link.textContent = item.text;
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        const target = document.getElementById(item.id);
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      li.appendChild(link);
+      list.appendChild(li);
+    });
+    nav.appendChild(list);
+    nav.hidden = false;
+  }
+
+  /* ---------- 报告元信息与摘要卡 ---------- */
+  const REPORT_KINDS = [
+    [/^stage1-/, "阶段一", "阶段一报告"],
+    [/^stage2-/, "阶段二", "阶段二报告"],
+    [/^paper-outline-/, "论文大纲", "论文大纲"],
+    [/^paper-draft-/, "其他", "论文草稿"],
+    [/^audit-failplan-/, "其他", "审计报告（FailPlan）"],
+    [/^figure-contracts-/, "其他", "图表契约"],
+    [/^paper-review-trajectory-/, "其他", "论文评审轨迹"],
+  ];
+
+  function reportMeta(name) {
+    for (const [pattern, group, label] of REPORT_KINDS) {
+      if (pattern.test(name)) return { group, label };
+    }
+    return { group: "其他", label: name.replace(/\.(md|json)$/i, "") };
+  }
+
+  function localTime(iso) {
+    if (!iso) return "-";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return String(iso);
+    return date.toLocaleString("zh-CN", { hour12: false });
+  }
+
+  function formatSize(bytes) {
+    const value = Number(bytes) || 0;
+    if (value < 1024) return value + " B";
+    return (value / 1024).toFixed(1) + " KB";
+  }
+
+  function summaryCard(title, headline, metrics, caveats) {
+    const card = document.createElement("section");
+    card.className = "report-summary";
+    const head = document.createElement("div");
+    head.className = "report-summary-title";
+    head.textContent = title;
+    card.appendChild(head);
+    const lead = document.createElement("p");
+    lead.className = "report-summary-lead";
+    lead.textContent = headline;
+    card.appendChild(lead);
+    if (metrics.length) {
+      const grid = document.createElement("div");
+      grid.className = "report-metrics";
+      metrics.forEach(([label, value]) => {
+        const item = document.createElement("span");
+        item.className = "report-metric";
+        const strong = document.createElement("b");
+        strong.textContent = String(value);
+        item.appendChild(strong);
+        item.appendChild(document.createTextNode(label));
+        grid.appendChild(item);
+      });
+      card.appendChild(grid);
+    }
+    if (caveats && caveats.length) {
+      const details = document.createElement("details");
+      details.className = "report-caveats";
+      const summary = document.createElement("summary");
+      summary.textContent = "限制与提醒（" + caveats.length + "）";
+      details.appendChild(summary);
+      const list = document.createElement("ul");
+      caveats.forEach((text) => {
+        const li = document.createElement("li");
+        li.textContent = String(text);
+        list.appendChild(li);
+      });
+      details.appendChild(list);
+      card.appendChild(details);
+    }
+    return card;
+  }
+
+  function buildSummaryCard(name, data) {
+    const riskCn = { high: "高", medium: "中", low: "低" };
+    const experimentState = (data.experiment && data.experiment.result && data.experiment.result.state) ||
+      (data.experimentState) || "";
+    const verdict = (data.decision && data.decision.verdict) || "";
+    if (/^stage1-/.test(name) || data.stage === "stage1") {
+      const extraction = data.extraction || {};
+      const gaps = (data.gaps || []).length;
+      const rate = extraction.complianceRate;
+      return summaryCard(
+        "阶段一摘要",
+        "检索到 " + (data.papers || []).length + " 篇论文，保留 " + (data.claims || 0) +
+        " 条带引文主张，生成 " + gaps + " 个空白候选。",
+        [
+          ["论文", (data.papers || []).length],
+          ["主张", data.claims || 0],
+          ["证据片段", data.spans || 0],
+          ["空白候选", gaps],
+          ["抽取合规率", rate === null || rate === undefined ? "-" : Math.round(rate * 100) + "%"],
+        ],
+        data.caveats || []);
+    }
+    if (/^stage2-/.test(name) || data.stage === "stage2") {
+      const overall = data.diff && data.diff.overallRisk;
+      return summaryCard(
+        "阶段二摘要",
+        "整体撞题风险" + (riskCn[overall] || overall || "未知") +
+        "；实验" + (enumText("experiment", "result.state", experimentState)) +
+        "；决策为" + (enumText("decision", "verdict", verdict)) + "。",
+        [
+          ["最近邻", (data.neighbors || []).length],
+          ["撞题风险", riskCn[overall] || overall || "-"],
+          ["实验", enumText("experiment", "result.state", experimentState)],
+          ["决策", enumText("decision", "verdict", verdict)],
+          ["CCF", (data.ccf && data.ccf.rank) || "-"],
+        ],
+        data.caveats || []);
+    }
+    if (/^paper-outline-/.test(name) || data.schema === "research-paper-outline/v1") {
+      const counts = data.counts || {};
+      return summaryCard(
+        "论文大纲摘要",
+        "已从交接包重组大纲，共 " + (data.sections || []).length + " 个章节。",
+        [
+          ["章节", (data.sections || []).length],
+          ["论文", counts.papers || 0],
+          ["主张", counts.claims || 0],
+          ["证据映射", counts.spans || 0],
+        ],
+        data.caveats || []);
+    }
+    return summaryCard("报告摘要", "该报告没有结构化摘要，正文如下。", [], data.caveats || []);
+  }
+
+  async function reportSummary(mdName) {
+    const jsonName = mdName.replace(/\.md$/i, ".json");
+    if (!state.reports.some((report) => report.name === jsonName)) return null;
+    const payload = await api(
+      "/api/projects/" + state.project.id + "/reports/" + encodeURIComponent(jsonName));
+    let data;
+    try {
+      data = JSON.parse(payload.content);
+    } catch (err) {
+      return null;
+    }
+    return buildSummaryCard(mdName, data);
+  }
+
   /* ---------- 通用工具 ---------- */
   async function api(path, options = {}) {
     const response = await fetch(path, {
@@ -444,6 +771,7 @@
     await refreshAll();
     el("flow-panel").hidden = false;
     el("reports-panel").hidden = false;
+    resetReportView();
     await Promise.all([loadFlow(), loadReports()]);
     el("audit-panel").hidden = false;
     await loadAudit();
@@ -838,30 +1166,72 @@
   function renderReports() {
     const list = el("report-list");
     list.innerHTML = "";
-    if (!state.reports.length) {
+    const docs = state.reports.filter((report) => /\.md$/i.test(report.name));
+    if (!docs.length) {
       const empty = document.createElement("li");
       empty.textContent = "暂无阶段报告";
       empty.className = "meta";
       list.appendChild(empty);
       return;
     }
-    state.reports.forEach((report) => {
-      const item = document.createElement("li");
-      item.textContent = report.name;
-      const sub = document.createElement("span");
-      sub.className = "sub";
-      sub.textContent = report.kind + " · " + report.bytes + " B · " + report.modifiedAt;
-      item.appendChild(sub);
-      if (state.reportName === report.name) item.classList.add("active");
-      item.addEventListener("click", () => openReport(report.name).catch((err) => showResult(err.message, false)));
-      list.appendChild(item);
+    const groups = { "阶段一": [], "阶段二": [], "论文大纲": [], "其他": [] };
+    docs.forEach((report) => groups[reportMeta(report.name).group].push(report));
+    Object.keys(groups).forEach((group) => {
+      if (!groups[group].length) return;
+      const header = document.createElement("li");
+      header.className = "report-group";
+      header.textContent = group;
+      list.appendChild(header);
+      groups[group].forEach((report) => {
+        const meta = reportMeta(report.name);
+        const item = document.createElement("li");
+        item.textContent = meta.label;
+        const sub = document.createElement("span");
+        sub.className = "sub";
+        sub.textContent = localTime(report.modifiedAt) + " · " + formatSize(report.bytes);
+        item.appendChild(sub);
+        item.title = report.name;
+        if (state.reportName === report.name) item.classList.add("active");
+        item.addEventListener("click",
+          () => openReport(report.name).catch((err) => showResult(err.message, false)));
+        list.appendChild(item);
+      });
     });
+  }
+
+  function resetReportView() {
+    state.reportName = null;
+    const view = el("report-view");
+    view.innerHTML = '<p class="report-empty">选择左侧报告查看内容</p>';
+    renderToc([]);
   }
 
   async function openReport(name) {
     const payload = await api("/api/projects/" + state.project.id + "/reports/" + encodeURIComponent(name));
     state.reportName = name;
-    el("report-view").textContent = payload.content;
+    const view = el("report-view");
+    view.innerHTML = "";
+    if (/\.json$/i.test(name)) {
+      const pre = document.createElement("pre");
+      pre.className = "report-json";
+      pre.textContent = payload.content;
+      view.appendChild(pre);
+      renderToc([]);
+    } else {
+      let card = null;
+      try {
+        card = await reportSummary(name);
+      } catch (err) {
+        card = null;
+      }
+      if (card) view.appendChild(card);
+      const rendered = renderMarkdown(payload.content);
+      const body = document.createElement("div");
+      body.className = "report-body";
+      body.innerHTML = rendered.html;
+      view.appendChild(body);
+      renderToc(rendered.headings);
+    }
     renderReports();
   }
 
