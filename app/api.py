@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import __version__
 from .handoff import HandoffError, build_handoff, write_handoff
+from .limitations import aggregate_limitations
 from .outline import OutlineError, build_outline, write_outline
 from .store import StoreError, utc_now
 
@@ -140,6 +141,11 @@ class Api:
         if len(parts) == 3 and parts[0] == "projects" and parts[2] == "export" and method == "GET":
             return 200, self.store.export_bundle(parts[1])
 
+        if len(parts) == 4 and parts[0] == "projects" and parts[2] == "limitations" and parts[3] == "shared":
+            if method != "GET":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
+            return 200, self._shared_limitations(parts[1])
+
         if len(parts) == 3 and parts[0] == "projects" and parts[2] == "reports" and method == "GET":
             return 200, {"reports": self.store.list_reports(parts[1])}
 
@@ -203,6 +209,11 @@ class Api:
             raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET, PUT or DELETE")
 
         raise HttpError(404, "NOT_FOUND", "unknown path")
+
+    def _shared_limitations(self, project_id):
+        claims = self.store.list_entities(project_id, "claim", limit=500)
+        return {"minCount": 3, "claimsScanned": len(claims),
+                "shared": aggregate_limitations(claims)}
 
     # ---------- 证据链（只读） ----------
     def _claim_evidence(self, project_id, claim_id):

@@ -15,6 +15,7 @@ from . import arxiv
 from . import checkpoint
 from .contracts import ContractSet
 from .coverage import build_coverage, now_iso, synthesize_gaps
+from .limitations import aggregate_limitations
 from .domain import DomainProfile
 from .extract import extract_claims
 from .llm import ChatClient
@@ -338,6 +339,7 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         "extraction": {**extraction, "complianceRate": compliance_rate},
         "warnings": warnings,
         "usage": usage_total,
+        "sharedLimitations": aggregate_limitations(claims),
         "planPath": str(plan_path),
         "reportPath": str(report_path),
         "caveats": ["数据源仅 arXiv 预印本，不满足 CCF-A 输入门槛",
@@ -375,6 +377,23 @@ def _extraction_section(extraction):
     return lines
 
 
+def _shared_limitations_section(claims):
+    shared = aggregate_limitations(claims)
+    lines = ["## 共享局限（规则聚合）", "",
+             "> 同一局限被至少 3 篇论文提出时视为领域级问题；按文本相似度聚类，可复算。", ""]
+    if not shared:
+        lines.append("本轮没有达到 3 次共享的局限。")
+        lines.append("")
+        return lines
+    lines += ["| 局限 | 出现次数 | 论文数 | 主张编号 |", "| --- | --- | --- | --- |"]
+    for row in shared:
+        lines.append("| %s | %d | %d | %s |" % (
+            row["text"].replace("|", "/")[:120], row["count"], row["paperCount"],
+            "、".join(row["claimIds"])))
+    lines.append("")
+    return lines
+
+
 def _report_markdown(topic, search, project, catalog, papers, claims, coverage, gaps, extraction,
                      warnings, usage, unvisited):
     lines = [
@@ -403,6 +422,7 @@ def _report_markdown(topic, search, project, catalog, papers, claims, coverage, 
             payload.get("year") or "", payload.get("fullTextStatus")))
     lines += [""]
     lines += _extraction_section(extraction)
+    lines += [""] + _shared_limitations_section(claims)
     lines += ["", "## 覆盖矩阵（术语提及级）", "",
               "| 术语 | 状态 | 论文数 | 主张数 |", "| --- | --- | --- | --- |"]
     for row in coverage:
