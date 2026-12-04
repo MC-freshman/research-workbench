@@ -1,3 +1,4 @@
+import hashlib
 import http.client
 import json
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from app import prereg  # noqa: E402
 from app.server import Handler, build_api  # noqa: E402
 
 ACCESSED = "2026-12-03T00:00:00Z"
@@ -82,16 +84,37 @@ class M4ApiTests(unittest.TestCase):
             "status": "screened",
         }
 
-    def experiment_payload(self, candidate_id, state="not-run"):
+    def experiment_design(self):
+        return {"baseline": "无约束基线", "treatment": "来源约束",
+                "metrics": ["攻击成功率"], "stoppingRule": "单轮 200 样本"}
+
+    def write_metrics(self, project_id, design, path="experiments/run-test/metrics.json"):
+        document = {
+            "schema": "research-metrics/v1",
+            "experimentId": "exp-test",
+            "designSha256": prereg.design_sha256(design),
+            "startedAt": ACCESSED,
+            "finishedAt": ACCESSED,
+            "environment": {"codeSha256": "a" * 64, "dataSha256": "b" * 64},
+            "runs": [{"arm": "strict", "repeat": 1, "exitCode": 0, "values": {}}],
+            "aggregates": {},
+        }
+        target = self.data_dir / project_id / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(document), encoding="utf-8")
+        return {"metricsPath": path,
+                "metricsSha256": hashlib.sha256(target.read_bytes()).hexdigest()}
+
+    def experiment_payload(self, candidate_id, state="not-run", metrics=None):
+        design = self.experiment_design()
         result = {"state": state, "summary": "测试状态：" + state}
         if state != "not-run":
-            result.update({"hypothesis": "supported",
-                           "metricsPath": "experiments/run-test/metrics.json",
-                           "metricsSha256": "c" * 64})
+            result["hypothesis"] = "supported"
+            if metrics:
+                result.update(metrics)
         return {
             "candidateId": candidate_id,
-            "design": {"baseline": "无约束基线", "treatment": "来源约束",
-                       "metrics": ["攻击成功率"], "stoppingRule": "单轮 200 样本"},
+            "design": design,
             "sandbox": {"isolation": "local-restricted-process(not-a-security-boundary)",
                         "permissions": "read-only project copy",
                         "authorizedBy": "user:test" if state != "not-run" else "none",
@@ -203,8 +226,10 @@ class M4ApiTests(unittest.TestCase):
         project_id = self.new_project("决策确认-已执行")
         gap = self.create(project_id, "gap", self.gap_payload())
         candidate = self.create(project_id, "candidate", self.candidate_payload(gap["id"]))
+        metrics = self.write_metrics(project_id, self.experiment_design())
         experiment = self.create(project_id, "experiment",
-                                 self.experiment_payload(candidate["id"], state="passed"))
+                                 self.experiment_payload(candidate["id"], state="passed",
+                                                         metrics=metrics))
         decision = self.create(project_id, "decision",
                                self.decision_payload(candidate["id"], experiment["id"]))
         status, payload = self.request(
@@ -221,9 +246,9 @@ class M4ApiTests(unittest.TestCase):
         gap = self.create(project_id, "gap", self.gap_payload())
         candidate = self.create(project_id, "candidate", self.candidate_payload(gap["id"]))
         payload = self.experiment_payload(candidate["id"], state="passed")
-        payload["result"].pop("hypothesis")
-        payload["result"].pop("metricsPath")
-        payload["result"].pop("metricsSha256")
+        payload["result"].pop("hypothesis", None)
+        payload["result"].pop("metricsPath", None)
+        payload["result"].pop("metricsSha256", None)
         experiment = self.create(project_id, "experiment", payload)
         decision = self.create(project_id, "decision",
                                self.decision_payload(candidate["id"], experiment["id"]))
@@ -232,6 +257,40 @@ class M4ApiTests(unittest.TestCase):
             {"decisionId": decision["id"], "verdict": "proceed"})
         self.assertEqual(status, 409, body)
         self.assertEqual(body["error"]["code"], "CONFLICT")
+
+    def test_decision_confirmation_blocks_missing_metrics_file(self):
+        project_id = self.new_project("决策确认-指标文件缺失")
+        gap = self.create(project_id, "gap", self.gap_payload())
+        candidate = self.create(project_id, "candidate", self.candidate_payload(gap["id"]))
+        metrics = {"metricsPath": "experiments/missing/metrics.json",
+                   "metricsSha256": "d" * 64}
+        experiment = self.create(project_id, "experiment",
+                                 self.experiment_payload(candidate["id"], state="passed",
+                                                         metrics=metrics))
+        decision = self.create(project_id, "decision",
+                               self.decision_payload(candidate["id"], experiment["id"]))
+        status, body = self.request(
+            "POST", "/api/projects/%s/confirmations/decision" % project_id,
+            {"decisionId": decision["id"], "verdict": "proceed"})
+        self.assertEqual(status, 409, body)
+        self.assertIn("不存在", body["error"]["message"])
+
+    def test_decision_confirmation_blocks_metrics_hash_mismatch(self):
+        project_id = self.new_project("决策确认-指标哈希不一致")
+        gap = self.create(project_id, "gap", self.gap_payload())
+        candidate = self.create(project_id, "candidate", self.candidate_payload(gap["id"]))
+        metrics = self.write_metrics(project_id, self.experiment_design())
+        metrics["metricsSha256"] = "e" * 64
+        experiment = self.create(project_id, "experiment",
+                                 self.experiment_payload(candidate["id"], state="passed",
+                                                         metrics=metrics))
+        decision = self.create(project_id, "decision",
+                               self.decision_payload(candidate["id"], experiment["id"]))
+        status, body = self.request(
+            "POST", "/api/projects/%s/confirmations/decision" % project_id,
+            {"decisionId": decision["id"], "verdict": "proceed"})
+        self.assertEqual(status, 409, body)
+        self.assertIn("不一致", body["error"]["message"])
 
     def test_handoff_requires_proceed_then_writes_bundle(self):
         project_id = self.new_project("论文交接")
@@ -249,8 +308,10 @@ class M4ApiTests(unittest.TestCase):
             "quote": "existing defenses lack provenance", "sourceSha256": "a" * 64,
             "verified": True, "verifier": "test"})
 
+        metrics = self.write_metrics(project_id, self.experiment_design())
         experiment = self.create(project_id, "experiment",
-                                 self.experiment_payload(candidate["id"], state="passed"))
+                                 self.experiment_payload(candidate["id"], state="passed",
+                                                         metrics=metrics))
         blocked = self.create(project_id, "decision",
                               self.decision_payload(candidate["id"], experiment["id"]))
         status, payload = self.request(

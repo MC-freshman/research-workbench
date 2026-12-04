@@ -9,6 +9,7 @@ import json
 import math
 import re
 import statistics
+from pathlib import Path
 
 SCHEMA = "research-metrics/v1"
 _HEX64 = re.compile(r"^[a-f0-9]{64}$")
@@ -249,6 +250,29 @@ def differential(aggregates, deterministic=False, arm_order=None,
             "非确定性实验在当前样本量下不给出显著性结论。",
         ],
     }
+
+
+def verify_file(path, expected_sha256, design_sha256=None, metric_specs=None):
+    """校验 metrics.json 存在、哈希可复算、结构合法，并返回 (文档, 实测哈希)。"""
+    try:
+        target = Path(path)
+    except TypeError as exc:
+        raise MetricsError("METRICS_MISSING", "metricsPath 不是有效路径") from exc
+    if not target.is_file():
+        raise MetricsError("METRICS_MISSING", "metrics 文件不存在：%s" % target)
+    actual = file_sha256(target)
+    if not _HEX64.match(str(expected_sha256 or "")):
+        raise MetricsError("METRICS_INVALID", "metricsSha256 必须是 64 位十六进制")
+    if actual != expected_sha256:
+        raise MetricsError("METRICS_HASH_MISMATCH",
+                           "metricsSha256 不一致：记录 %s，实测 %s"
+                           % (expected_sha256[:12], actual[:12]))
+    document = read(target)
+    errors = validate(document, metric_specs, design_sha256)
+    if errors:
+        raise MetricsError("METRICS_INVALID",
+                           "metrics.json 结构不合法：%s" % errors[0]["detail"])
+    return document, actual
 
 
 def read(path):

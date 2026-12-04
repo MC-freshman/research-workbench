@@ -108,6 +108,27 @@ class MetricsUnitTests(unittest.TestCase):
             self.assertEqual(row["method"], "none-insufficient-sample")
             self.assertEqual(row["conclusion"], "no-conclusion")
 
+    def test_verify_file_requires_existence_and_hash(self):
+        document = metrics_v1.build_document(
+            "exp-00000000", "b" * 64, "2026-12-04T00:00:00Z",
+            "2026-12-04T00:01:00Z", ENV, runs(), SPECS)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "metrics.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            digest = metrics_v1.file_sha256(path)
+            verified, actual = metrics_v1.verify_file(path, digest, "b" * 64, SPECS)
+            self.assertEqual(actual, digest)
+            self.assertEqual(verified["experimentId"], "exp-00000000")
+            with self.assertRaises(metrics_v1.MetricsError) as missing:
+                metrics_v1.verify_file(Path(tmp) / "absent.json", digest)
+            self.assertEqual(missing.exception.code, "METRICS_MISSING")
+            with self.assertRaises(metrics_v1.MetricsError) as mismatch:
+                metrics_v1.verify_file(path, "c" * 64)
+            self.assertEqual(mismatch.exception.code, "METRICS_HASH_MISMATCH")
+            with self.assertRaises(metrics_v1.MetricsError) as design:
+                metrics_v1.verify_file(path, digest, "c" * 64, SPECS)
+            self.assertEqual(design.exception.code, "METRICS_INVALID")
+
     def test_read_roundtrip(self):
         document = metrics_v1.build_document(
             "exp-00000000", "b" * 64, "2026-12-04T00:00:00Z",

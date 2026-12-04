@@ -8,6 +8,9 @@ import hashlib
 import json
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
+
+from .metrics_v1 import MetricsError, verify_file
 
 SCHEMA = "research-paper-handoff/v1"
 
@@ -148,14 +151,26 @@ def build_handoff(store, project_id, decision_id=None):
                       and bool(gap_payload.get("protocolId"))
                       and bool(gap_payload.get("screeningLogId")))
     experiment_result = experiment["payload"].get("result") or {}
-    c2_established = (bool(experiment_result.get("metricsPath"))
-                      and experiment_result.get("hypothesis") == "supported")
+    experiment_design = experiment["payload"].get("design") or {}
+    c2_established, c2_reason = False, None
+    if experiment_result.get("metricsPath") and experiment_result.get("hypothesis") == "supported":
+        try:
+            metrics_path = Path(str(experiment_result["metricsPath"]))
+            if not metrics_path.is_absolute():
+                metrics_path = store.project_dir(project_id) / metrics_path
+            verify_file(metrics_path, experiment_result.get("metricsSha256"),
+                        (experiment_design.get("prereg") or {}).get("designSha256"),
+                        experiment_design.get("metricSpecs"))
+            c2_established = True
+        except MetricsError as exc:
+            c2_reason = exc.message
     if not c1_established:
         caveats.append("C1 未成立：gap 未绑定检索协议/筛查日志或未达 screened，"
                        "不能表述为“已证明空白”")
     if not c2_established:
-        caveats.append("C2 未成立：缺少可回读的 metrics.json 或假设未达 supported，"
-                       "测量证据不足以支撑继续写作")
+        caveats.append("C2 未成立：缺少可回读的 metrics.json 或假设未达 supported"
+                       + ("（%s）" % c2_reason if c2_reason else "")
+                       + "，测量证据不足以支撑继续写作")
 
     bundle = {
         "schema": SCHEMA,

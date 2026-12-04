@@ -15,6 +15,7 @@ from . import __version__
 from .gap_gate import GapGateError, assert_approvable
 from .handoff import HandoffError, build_handoff, write_handoff
 from .limitations import aggregate_limitations
+from .metrics_v1 import MetricsError, verify_file
 from .outline import OutlineError, build_outline, write_outline
 from .prereg import PreregError, assert_design_unchanged, preregister
 from .store import StoreError, utc_now
@@ -370,6 +371,17 @@ class Api:
                     raise HttpError(409, "CONFLICT",
                                     "实验 %s 缺少 metrics.json 或哈希，不能确认继续写作"
                                     % experiment_id)
+                metrics_path = Path(str(result["metricsPath"]))
+                if not metrics_path.is_absolute():
+                    metrics_path = self.store.project_dir(project_id) / metrics_path
+                try:
+                    verify_file(metrics_path, result["metricsSha256"],
+                                design["prereg"].get("designSha256"),
+                                design.get("metricSpecs"))
+                except MetricsError as exc:
+                    raise HttpError(409, "CONFLICT",
+                                    "实验 %s 的 metrics 校验失败：%s"
+                                    % (experiment_id, exc.message)) from exc
                 if result.get("hypothesis") != "supported":
                     raise HttpError(409, "CONFLICT",
                                     "实验 %s 的假设状态为 %s，主指标未全部达标，不能 proceed"

@@ -4,6 +4,7 @@
 覆盖：报告查看、两个人工确认点、论文交接包、真实项目回读、凭据纪律与回归。
 用法：python tests/acceptance_m4.py
 """
+import hashlib
 import http.client
 import json
 import os
@@ -17,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from app import prereg  # noqa: E402
 from app.contracts import ContractSet  # noqa: E402
 from app.server import Handler, build_api  # noqa: E402
 from app.store import ProjectStore  # noqa: E402
@@ -69,15 +71,27 @@ def candidate_payload(gap_id):
     }
 
 
-def experiment_payload(candidate_id, state):
+def experiment_payload(candidate_id, state, project_dir):
+    design = {"baseline": "无约束基线", "treatment": "来源约束", "metrics": ["攻击成功率"],
+              "stoppingRule": "单轮 200 样本"}
     result = {"state": state, "summary": "验收状态：" + state}
     if state != "not-run":
-        result.update({"hypothesis": "supported", "metricsPath": "metrics.json",
-                       "metricsSha256": "c" * 64})
+        document = {
+            "schema": "research-metrics/v1", "experimentId": "exp-acceptance",
+            "designSha256": prereg.design_sha256(design),
+            "startedAt": ACCESSED, "finishedAt": ACCESSED,
+            "environment": {"codeSha256": "a" * 64, "dataSha256": "b" * 64},
+            "runs": [{"arm": "strict", "repeat": 1, "exitCode": 0, "values": {}}],
+            "aggregates": {},
+        }
+        path = project_dir / "experiments" / "run-test" / "metrics.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(document), encoding="utf-8")
+        result.update({"hypothesis": "supported", "metricsPath": str(path),
+                       "metricsSha256": hashlib.sha256(path.read_bytes()).hexdigest()})
     return {
         "candidateId": candidate_id,
-        "design": {"baseline": "无约束基线", "treatment": "来源约束", "metrics": ["攻击成功率"],
-                   "stoppingRule": "单轮 200 样本"},
+        "design": design,
         "sandbox": {"isolation": "local-restricted-process(not-a-security-boundary)",
                     "permissions": "read-only project copy",
                     "authorizedBy": "user:test" if state != "not-run" else "none",
@@ -149,7 +163,8 @@ def main():
                 "quote": "existing defenses lack provenance", "sourceSha256": "a" * 64,
                 "verified": True, "verifier": "test"})
             _, not_run = create(port, project_id, "experiment",
-                                experiment_payload(candidate["id"], "not-run"))
+                                experiment_payload(candidate["id"], "not-run",
+                                                   data_dir / project_id))
             _, blocked = create(port, project_id, "decision",
                                 decision_payload(candidate["id"], not_run["id"], "augment"))
 
@@ -169,7 +184,8 @@ def main():
 
             # M4-05 实验通过后允许确认继续
             _, passed = create(port, project_id, "experiment",
-                               experiment_payload(candidate["id"], "passed"))
+                               experiment_payload(candidate["id"], "passed",
+                                                  data_dir / project_id))
             _, decision = create(port, project_id, "decision",
                                  decision_payload(candidate["id"], passed["id"], "augment"))
             status, confirmed = call(port, "POST",
