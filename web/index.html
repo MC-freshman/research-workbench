@@ -39,6 +39,8 @@
           <h2 id="project-title">项目</h2>
           <span class="meta" id="project-meta"></span>
         </div>
+        <div id="pipeline" class="pipeline"></div>
+        <div id="pipeline-hint" class="pipeline-hint" hidden></div>
         <div class="stats" id="stats"></div>
         <div class="tabs" id="type-tabs"></div>
         <div class="entity-area">
@@ -128,6 +130,15 @@
       <section class="panel" id="empty-panel">
         <h2>开始</h2>
         <p>左侧创建或选择一个项目；进入后按实体类型读写标准契约：证据来源、论文、主张、证据片段、研究空白、候选研究点、实验、决策。</p>
+        <p><strong>项目验证按下面六步推进（页面顶部会显示你当前在哪一步）：</strong></p>
+        <ol class="quick-start">
+          <li><strong>阶段一 · 证据与空白</strong>：命令行跑 <code>python stage1.py --project prj-x --topic "主题" --max-papers 3</code>（需 .env 智谱凭据），生成空白与证据。</li>
+          <li><strong>确认空白（确认点 1）</strong>：页面「空白 · 确认点 1」列点「确认空白」。</li>
+          <li><strong>阶段二 · 候选验证</strong>：命令行跑 <code>python stage2.py --project prj-x --gap gap-x</code>，生成候选、查重、反证与实验计划。</li>
+          <li><strong>实验验证（可选）</strong>：默认不跑实验；要跑需 <code>--authorize-experiment</code> 显式授权。</li>
+          <li><strong>决策确认（确认点 2）</strong>：页面「决策 · 确认点 2」列点「继续写作 / 改题 / 补实验 / 停止」。</li>
+          <li><strong>论文交接与大纲</strong>：点「导出论文交接包」「生成论文大纲」。</li>
+        </ol>
         <p class="hint">表单编辑默认开启，字段校验失败会标红提示；原始 JSON 收在「原始 JSON（高级）」折叠面板里。M1 只做骨架与契约：不联网、不调用模型；外部 API 在 M2 接入。</p>
       </section>
     </main>

@@ -13,6 +13,7 @@
     reports: [],
     reportName: null,
     flow: { gaps: [], candidates: [], experiments: [], decisions: [] },
+    handoffExported: false,
     formValues: null,
   };
 
@@ -473,6 +474,126 @@
     });
   }
 
+  /* ---------- 研究推进指引（六步流水线） ---------- */
+
+  const PIPELINE_ORDER = [
+    ["stage1", "阶段一 · 采集与空白"],
+    ["confirm-gap", "确认空白 · 确认点 1"],
+    ["stage2", "阶段二 · 候选验证"],
+    ["experiment", "实验验证（可选）"],
+    ["decision", "决策确认 · 确认点 2"],
+    ["handoff", "论文交接与大纲"],
+  ];
+
+  function pipelineDone() {
+    const flow = state.flow;
+    return {
+      "stage1": flow.gaps.length > 0,
+      "confirm-gap": flow.gaps.some((g) => g.payload.status === "approved" || g.payload.status === "rejected"),
+      "stage2": flow.candidates.length > 0,
+      "experiment": flow.experiments.some((e) => {
+        const st = (e.payload.result || {}).state;
+        return st && st !== "not-run";
+      }),
+      "decision": flow.decisions.length > 0,
+      "handoff": state.handoffExported === true || state.reports.some((r) => /^outline/.test(r.name)),
+    };
+  }
+
+  function pipelineCurrentStep(done) {
+    const skipped = {
+      "confirm-gap": state.flow.candidates.length > 0,
+      "experiment": state.flow.decisions.length > 0,
+    };
+    return PIPELINE_ORDER.map(([id]) => id).find((id) => !done[id] && !skipped[id]) || null;
+  }
+
+  function hintSegments(stepId) {
+    const flow = state.flow;
+    const pid = state.project ? state.project.id : "prj-xxxxxxxx";
+    const approved = flow.gaps.find((g) => g.payload.status === "approved") || flow.gaps[0];
+    const candidate = flow.candidates[0];
+    switch (stepId) {
+      case "stage1":
+        return [
+          ["b", "下一步：阶段一 · 证据采集与空白发现。"],
+          ["t", "在项目根目录命令行运行（需 .env 里的智谱凭据）："],
+          ["c", "python stage1.py --project " + pid + " --topic \"研究主题\" --max-papers 3"],
+          ["t", "跑完后空白出现在下方「空白 · 确认点 1」列，报告在「阶段报告」里。"],
+        ];
+      case "confirm-gap":
+        return [
+          ["b", "下一步：确认空白（人工确认点 1）。"],
+          ["t", "在下方「研究流程与人工确认」的「空白 · 确认点 1」列，点某条空白下的「确认空白」（或「驳回」）；只有确认过的空白才进入阶段二验证。"],
+        ];
+      case "stage2":
+        return [
+          ["b", "下一步：阶段二 · 候选可行性验证。"],
+          ["t", "确认空白后，在命令行运行："],
+          ["c", "python stage2.py --project " + pid + " --gap " + (approved ? approved.id : "gap-xxxxxxxx")],
+          ["t", "它会生成候选、最近邻查重、红队反证、provisional CCF 评估、最小实验计划与决策草案。"],
+        ];
+      case "experiment":
+        return [
+          ["b", "下一步（可选）：执行最小实验。"],
+          ["t", "实验默认「未运行」。要真跑，在命令行运行："],
+          ["c", "python stage2.py --project " + pid + " --candidate " + (candidate ? candidate.id : "cnd-xxxxxxxx") + " --authorize-experiment --experiment-script projects/" + pid + "/experiments/min.py"],
+          ["t", "不跑实验也可以直接做决策，但「未运行」时不能选「继续写作」。"],
+        ];
+      case "decision":
+        return [
+          ["b", "下一步：决策确认（人工确认点 2）。"],
+          ["t", "在「决策 · 确认点 2」列点「继续写作 / 改题 / 补实验 / 停止」记录决定并写审计；实验为「未运行」时「继续写作」会被拒绝。"],
+        ];
+      case "handoff":
+        return [
+          ["b", "下一步：论文交接。"],
+          ["t", "点上方「确认继续并导出论文交接包」导出证据包，再点「生成论文大纲」；大纲会出现在「阶段报告」里。"],
+        ];
+      default:
+        return [
+          ["b", "六步已全部走完。"],
+          ["t", "交接包与论文大纲已生成；可回到任意步骤补充证据或验证新候选。"],
+        ];
+    }
+  }
+
+  function renderPipeline() {
+    if (!state.project) return;
+    const wrap = el("pipeline");
+    const box = el("pipeline-hint");
+    wrap.innerHTML = "";
+    const done = pipelineDone();
+    const currentId = pipelineCurrentStep(done);
+    PIPELINE_ORDER.forEach(([id, label], index) => {
+      const chip = document.createElement("span");
+      chip.className = "pipe-step" + (done[id] ? " done" : "") + (id === currentId ? " current" : "");
+      const num = document.createElement("span");
+      num.className = "num";
+      num.textContent = done[id] ? "✓" : String(index + 1);
+      chip.appendChild(num);
+      chip.appendChild(document.createTextNode(label));
+      chip.title = done[id] ? "已完成" : (id === currentId ? "当前步骤" : "未开始");
+      wrap.appendChild(chip);
+    });
+    box.innerHTML = "";
+    hintSegments(currentId).forEach(([kind, text]) => {
+      if (kind === "c") {
+        const code = document.createElement("code");
+        code.textContent = text;
+        box.appendChild(code);
+      } else if (kind === "b") {
+        const strong = document.createElement("strong");
+        strong.textContent = text;
+        box.appendChild(strong);
+      } else {
+        box.appendChild(document.createTextNode(text));
+      }
+      box.appendChild(document.createTextNode(" "));
+    });
+    box.hidden = false;
+  }
+
   /* ---------- 研究流程与人工确认 ---------- */
 
   function flowItem(title, sub) {
@@ -520,6 +641,7 @@
       decisions: decisions.entities || [],
     };
     renderFlow();
+    renderPipeline();
   }
 
   function renderFlow() {
@@ -670,6 +792,8 @@
       });
       el("handoff-status").textContent =
         "已导出 " + payload.path + " · sha256 " + payload.bundleSha256.slice(0, 12);
+      state.handoffExported = true;
+      renderPipeline();
       await loadAudit();
       showResult("论文交接包已导出：" + payload.path, true);
     } catch (err) {
@@ -708,6 +832,7 @@
     const payload = await api("/api/projects/" + state.project.id + "/reports");
     state.reports = payload.reports || [];
     renderReports();
+    renderPipeline();
   }
 
   function renderReports() {
