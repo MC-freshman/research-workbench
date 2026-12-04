@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import __version__
+from .gap_gate import GapGateError, assert_approvable
 from .handoff import HandoffError, build_handoff, write_handoff
 from .limitations import aggregate_limitations
 from .outline import OutlineError, build_outline, write_outline
@@ -302,6 +303,11 @@ class Api:
             raise HttpError(400, "BAD_JSON", "need gapId and decision=approve|reject")
         gap = self.store.get_entity(project_id, "gap", gap_id)
         payload = dict(gap["payload"])
+        if decision == "approve":
+            try:
+                assert_approvable(payload)
+            except GapGateError as exc:
+                raise HttpError(409, "CONFLICT", exc.message) from exc
         payload["status"] = "approved" if decision == "approve" else "rejected"
         if note:
             payload["notes"] = ((payload.get("notes") or "") + "\n[人工确认] " + note).strip()[:2000]

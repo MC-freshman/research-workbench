@@ -148,6 +148,31 @@ class M4ApiTests(unittest.TestCase):
             {"gapId": gap["id"], "decision": "maybe"})
         self.assertEqual(status, 400)
 
+    def test_gated_gap_approval_requires_screened(self):
+        project_id = self.new_project("空白门槛")
+        payload = self.gap_payload()
+        payload.update({
+            "protocolId": "sp-20261204-01",
+            "protocolSha256": "a" * 64,
+            "screeningLogId": "sp-20261204-01",
+            "screeningLogSha256": "b" * 64,
+            "dimension": "robustness",
+            "evidenceClaimIds": ["clm-abc"],
+            "counterexampleSearch": {"executed": True, "queryIds": ["q1"],
+                                     "sourcesOk": ["openalex"], "foundCount": 0},
+        })
+        gap = self.create(project_id, "gap", payload)
+        status, body = self.request(
+            "POST", "/api/projects/%s/confirmations/gap" % project_id,
+            {"gapId": gap["id"], "decision": "approve"})
+        self.assertEqual(status, 409)
+        self.assertEqual(body["error"]["code"], "CONFLICT")
+        status, body = self.request(
+            "POST", "/api/projects/%s/confirmations/gap" % project_id,
+            {"gapId": gap["id"], "decision": "reject"})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["status"], "rejected")
+
     def test_decision_confirmation_blocks_not_run_proceed(self):
         project_id = self.new_project("决策确认-未执行")
         gap = self.create(project_id, "gap", self.gap_payload())
