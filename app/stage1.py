@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import arxiv
 from . import checkpoint
-from .bridge import BridgeClient, BridgePending
+from .bridge import BridgeBudgetExceeded, BridgeClient, BridgePending
 from .contracts import ContractSet
 from .coverage import build_coverage, now_iso, synthesize_gaps
 from .limitations import aggregate_limitations
@@ -45,7 +45,7 @@ def _sha256_file(path):
 
 def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=10,
         max_chunks=4, use_llm=True, dry_run=False, run_id=None, resume=False,
-        llm_mode="direct", progress=None):
+        llm_mode="direct", max_tasks=64, progress=None):
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -90,7 +90,8 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
 
     def client_for(call_site):
         if llm_mode == "bridge" and call_site in ("extract_claims", "synthesize_gaps"):
-            return BridgeClient(data_dir, project_id, run_id, call_site)
+            return BridgeClient(data_dir, project_id, run_id, call_site,
+                                max_tasks=max_tasks)
         return client_or_create()
 
     if checkpoint_doc and checkpoint_doc.get("search") and checkpoint_doc.get("entries"):
@@ -251,7 +252,7 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
             try:
                 extracted, stats = extract_claims(client_for("extract_claims"),
                                                   entry, chunk, pages_text)
-            except BridgePending:
+            except (BridgePending, BridgeBudgetExceeded):
                 extraction.clear()
                 extraction.update(paper_extraction_base)
                 usage_total.clear()
@@ -358,6 +359,7 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         "extraction": {**extraction, "complianceRate": compliance_rate},
         "warnings": warnings,
         "usage": usage_total,
+        "usageSource": ("agent-reported" if llm_mode == "bridge" else "provider"),
         "sharedLimitations": aggregate_limitations(claims),
         "planPath": str(plan_path),
         "reportPath": str(report_path),

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from .bridge import BridgePending
+from .bridge import BridgeBudgetExceeded, BridgePending, BridgeTaskFailed
 
 DIMENSIONS = ("synonym", "paradigm-upshift", "alternative-method",
               "cross-domain", "known-critique")
@@ -54,7 +54,7 @@ def _llm_queries(client, triplet, per_dim):
             json.dumps({"idea": _idea_text(triplet), "perDimension": int(per_dim)},
                        ensure_ascii=False),
             max_tokens=800)
-    except BridgePending:
+    except (BridgePending, BridgeTaskFailed, BridgeBudgetExceeded):
         raise
     except Exception:  # noqa: BLE001 - 扩展失败不阻断检索，显式降级
         return queries, {}, True

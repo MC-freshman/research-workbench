@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import re
 
-from .bridge import BridgePending
+from .bridge import BridgeBudgetExceeded, BridgePending, BridgeTaskFailed
 
 FACETS = ("purpose", "mechanism", "evaluation", "application")
 
@@ -47,7 +47,7 @@ def decompose(client, candidate_or_topic):
     try:
         data, usage = client.complete_json(
             SYSTEM, json.dumps({"idea": text}, ensure_ascii=False), max_tokens=900)
-    except BridgePending:
+    except (BridgePending, BridgeTaskFailed, BridgeBudgetExceeded):
         raise
     except Exception:  # noqa: BLE001 - 分解失败不阻断检索，显式降级
         return _heuristic(text), {}

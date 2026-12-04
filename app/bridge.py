@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .bridge_store import BridgeStore
+from .bridge_store import BridgeBudgetExceeded, BridgeStore  # noqa: F401 - re-exported for callers
 
 
 class BridgePending(Exception):
@@ -25,8 +25,9 @@ class BridgeClient:
     model = "harness-agent"
 
     def __init__(self, data_dir, project_id, run_id, call_site,
-                 prompt_version="v1", response_schema=None, ttl_seconds=900):
-        self.store = BridgeStore(data_dir, project_id, run_id)
+                 prompt_version="v1", response_schema=None, ttl_seconds=900,
+                 max_tasks=64):
+        self.store = BridgeStore(data_dir, project_id, run_id, max_tasks=max_tasks)
         self.call_site = call_site
         self.prompt_version = prompt_version
         self.response_schema = response_schema

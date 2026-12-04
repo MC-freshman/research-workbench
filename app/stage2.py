@@ -142,7 +142,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                data_dir=None, dry_run=False, run_id=None, resume=False,
                fulltext_compare_limit=3, search_v2=False, max_queries=2,
                search_per_dim=1, citation_expansion=False, citation_seeds=2,
-               llm_mode="direct", progress=None):
+               llm_mode="direct", max_tasks=64, progress=None):
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -238,12 +238,14 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         return client
 
     bridged_sites = ("build_candidate", "build_diff_table", "red_team",
-                     "assess_ccf", "design_experiment")
+                     "assess_ccf", "design_experiment", "contribution",
+                     "query_expand", "neighbors_rerank")
 
     def client_for(call_site):
         if llm_mode == "bridge":
             if call_site in bridged_sites:
-                return BridgeClient(data_dir, project_id, run_id, call_site)
+                return BridgeClient(data_dir, project_id, run_id, call_site,
+                                    max_tasks=max_tasks)
             raise Stage2Error("bridge mode: call site %s is not bridged yet" % call_site)
         return client_or_create()
 
@@ -450,6 +452,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                        "result": experiment["payload"]["result"]},
         "decision": {"id": decision["id"], "verdict": verdict, "rationale": rationale},
         "usage": usage_total,
+        "usageSource": ("agent-reported" if llm_mode == "bridge" else "provider"),
         "warnings": warnings,
         "planPath": str(plan_path),
         "caveats": [

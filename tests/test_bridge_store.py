@@ -79,6 +79,18 @@ class BridgeStoreTests(unittest.TestCase):
                 self.store.submit_result(task["taskId"], {"claims": []})
         self.assertEqual(ctx.exception.code, "TASK_EXPIRED")
 
+    def test_task_budget_rejects_new_tasks_only(self):
+        store = BridgeStore(self.temp.name, "prj-budget", "run-budget", max_tasks=1)
+        first = store.ensure_task(store.task_id("extract_claims", "v1", "S", "U1"),
+                                  "extract_claims", "v1", "S", "U1")
+        self.assertEqual(first["status"], "queued")
+        self.assertEqual(store.ensure_task(first["taskId"], "extract_claims", "v1",
+                                           "S", "U1")["taskId"], first["taskId"])
+        with self.assertRaises(BridgeError) as ctx:
+            store.ensure_task(store.task_id("extract_claims", "v1", "S", "U2"),
+                              "extract_claims", "v1", "S", "U2")
+        self.assertEqual(ctx.exception.code, "TASK_BUDGET")
+
     def test_lease_then_result(self):
         task = self._task()
         leased = self.store.next_task()

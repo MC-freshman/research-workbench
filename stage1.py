@@ -28,13 +28,15 @@ def main(argv=None):
     parser.add_argument("--resume", action="store_true", help="从最近未完成的检查点续跑")
     parser.add_argument("--llm-mode", choices=("direct", "bridge"), default="direct",
                         help="direct=系统直连模型；bridge=阶段一抽取交给宿主 agent")
+    parser.add_argument("--max-tasks", type=int, default=64,
+                        help="桥接 run 的任务上限（额度闸）")
     args = parser.parse_args(argv)
     try:
         summary = run(args.project, args.topic, data_dir=args.data_dir,
                       max_papers=args.max_papers, model=args.model, page_limit=args.pages,
                       max_chunks=args.max_chunks, use_llm=not args.no_llm,
                       dry_run=args.dry_run, run_id=args.run_id, resume=args.resume,
-                      llm_mode=args.llm_mode,
+                      llm_mode=args.llm_mode, max_tasks=args.max_tasks,
                       progress=lambda message: print("[stage1] " + message, file=sys.stderr))
     except BridgePending as pending:
         print(json.dumps({"stage": "stage1", "ok": True, "status": "waiting-for-agent",

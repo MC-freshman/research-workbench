@@ -5,7 +5,7 @@ import json
 import re
 
 from . import arxiv, citation, github, nvd, openalex, query_expand, semanticscholar
-from .bridge import BridgePending
+from .bridge import BridgeBudgetExceeded, BridgePending, BridgeTaskFailed
 
 FACET_WEIGHTS = {"purpose": 0.3, "mechanism": 0.3, "evaluation": 0.2, "application": 0.2}
 
@@ -303,7 +303,7 @@ def _facet_rerank(client, contribution, neighbors, limit):
     try:
         data, usage = client.complete_json(
             RERANK_SYSTEM, json.dumps(payload, ensure_ascii=False), max_tokens=1600)
-    except BridgePending:
+    except (BridgePending, BridgeTaskFailed, BridgeBudgetExceeded):
         raise
     except Exception:  # noqa: BLE001 - 重排失败沿用轮转排序
         return {}, 0, "degraded", {}

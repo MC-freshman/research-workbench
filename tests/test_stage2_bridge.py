@@ -15,7 +15,7 @@ from app import stage2  # noqa: E402
 from app.bridge import BridgePending  # noqa: E402
 from app.bridge_store import BridgeStore  # noqa: E402
 from app.contracts import ContractSet  # noqa: E402
-from app.stage2 import Stage2Error, run_stage2  # noqa: E402
+from app.stage2 import run_stage2  # noqa: E402
 from app.store import ProjectStore  # noqa: E402
 
 CANDIDATE = {
@@ -134,14 +134,16 @@ class Stage2BridgeTests(unittest.TestCase):
         self.assertEqual(len(self.store.list_entities(self.pid, "experiment")), 1)
         self.assertEqual(len(self.store.list_entities(self.pid, "decision")), 1)
 
-    def test_search_v2_unbridged_sites_stop(self):
+    def test_search_v2_pauses_at_contribution(self):
         candidate = self.store.create_entity(self.pid, "candidate", {
             **CANDIDATE, "gapId": self.gap["id"], "status": "screened",
             "nearestNeighborIds": []})
-        with self.assertRaises(Stage2Error) as stop:
+        with self.assertRaises(BridgePending) as ctx:
             run_stage2(self.pid, candidate_id=candidate["id"], data_dir=self.data_dir,
                        search_v2=True, llm_mode="bridge", run_id="s2-searchv2")
-        self.assertIn("not bridged", str(stop.exception))
+        bridge = BridgeStore(self.data_dir, self.pid, "s2-searchv2")
+        self.assertEqual(bridge.get_task(ctx.exception.task_id)["callSite"],
+                         "contribution")
 
 
 if __name__ == "__main__":

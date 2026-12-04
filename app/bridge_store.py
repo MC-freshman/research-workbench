@@ -25,6 +25,11 @@ class BridgeError(Exception):
         self.code = code
 
 
+class BridgeBudgetExceeded(BridgeError):
+    def __init__(self, message):
+        super().__init__("TASK_BUDGET", message)
+
+
 def utcnow():
     return datetime.now(timezone.utc)
 
@@ -74,9 +79,10 @@ def _scan_forbidden(value, path="$"):
 
 
 class BridgeStore:
-    def __init__(self, data_dir, project_id, run_id):
+    def __init__(self, data_dir, project_id, run_id, max_tasks=64):
         _check_segment("projectId", project_id)
         _check_segment("runId", run_id)
+        self.max_tasks = max(1, int(max_tasks))
         self.data_dir = Path(data_dir)
         self.project_id = project_id
         self.run_id = run_id
@@ -127,6 +133,9 @@ class BridgeStore:
         existing = self._read_json(path)
         if existing:
             return existing
+        self.requests.mkdir(parents=True, exist_ok=True)
+        if len(list(self.requests.glob("req-*.json"))) >= self.max_tasks:
+            raise BridgeBudgetExceeded("run has reached maxTasks=%d" % self.max_tasks)
         now = utcnow()
         task = {
             "schema": "research-bridge-task/v1",

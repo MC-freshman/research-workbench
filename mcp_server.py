@@ -74,8 +74,9 @@ TOOLS = [
 
 
 class McpServer:
-    def __init__(self, data_dir, project_id, run_id, lease_seconds=600, ttl_seconds=900):
-        self.store = BridgeStore(data_dir, project_id, run_id)
+    def __init__(self, data_dir, project_id, run_id, lease_seconds=600,
+                 ttl_seconds=900, max_tasks=64):
+        self.store = BridgeStore(data_dir, project_id, run_id, max_tasks=max_tasks)
         self.lease_seconds = lease_seconds
         self.ttl_seconds = ttl_seconds
 
@@ -150,9 +151,11 @@ def main(argv=None):
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--lease-seconds", type=int, default=600)
     parser.add_argument("--ttl-seconds", type=int, default=900)
+    parser.add_argument("--max-tasks", type=int, default=64)
     args = parser.parse_args(argv)
     server = McpServer(args.data_dir, args.project, args.run_id,
-                       lease_seconds=args.lease_seconds, ttl_seconds=args.ttl_seconds)
+                       lease_seconds=args.lease_seconds, ttl_seconds=args.ttl_seconds,
+                       max_tasks=args.max_tasks)
     for line in sys.stdin:
         line = line.strip()
         if not line:
