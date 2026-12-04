@@ -1,0 +1,196 @@
+{
+  "schema": "research-domain/v1",
+  "id": "security-agent",
+  "name": "安全与 Agent",
+  "version": "1.0.0",
+  "description": "首版领域配置：安全与 Agent 方向的书目源、生产证据源、术语表、CCF 目录引用与基线模板。核心引擎不得出现本文件之外的领域常量。",
+  "catalog": {
+    "id": "ccf-7th-2026",
+    "version": "2026-03-31",
+    "file": "ccf-2026-seed.json",
+    "officialUrl": "https://www.ccf.org.cn/Academic_Evaluation/By_category/",
+    "completeness": "seed"
+  },
+  "arxivCategories": ["cs.CR", "cs.AI", "cs.LG", "cs.SE", "cs.CL"],
+  "rankingPolicy": {
+    "inputFloor": "A",
+    "outputFloor": "B",
+    "unknownVenueRank": "unknown",
+    "fullPaperOnly": true,
+    "requireFullCatalogBeforeScreening": true,
+    "note": "输入门槛为 CCF-A 及以上正式长文；输出门槛为 CCF-B 及以上。目录为 seed 子集时，系统必须在筛选报告里标注 catalog-incomplete，且不得把未登记 venue 推断为 A/B。"
+  },
+  "sources": [
+    {
+      "id": "openalex",
+      "kind": "bibliographic",
+      "auth": "none-or-optional-key",
+      "endpoint": "https://api.openalex.org",
+      "docs": "https://help.openalex.org/api/authentication/",
+      "notes": "无 key 可用于基本查询；免费 key 提升 10 倍日预算，游标翻页需要 key。"
+    },
+    {
+      "id": "semantic-scholar",
+      "kind": "bibliographic",
+      "auth": "optional-key",
+      "endpoint": "https://api.semanticscholar.org/graph/v1",
+      "docs": "https://www.semanticscholar.org/product/api",
+      "notes": "未鉴权共享池；key 提供 1 RPS 保底并降低限流不确定性。"
+    },
+    {
+      "id": "arxiv",
+      "kind": "preprint",
+      "auth": "none",
+      "endpoint": "https://export.arxiv.org/api/query",
+      "docs": "https://info.arxiv.org/help/api/index.html",
+      "notes": "免 key；仅作预印本与前缀线索，不单独作为核心结论依据。"
+    },
+    {
+      "id": "crossref",
+      "kind": "bibliographic",
+      "auth": "none",
+      "endpoint": "https://api.crossref.org",
+      "docs": "https://www.crossref.org/documentation/retrieve-metadata/rest-api/",
+      "notes": "DOI 元数据与撤稿状态线索。"
+    },
+    {
+      "id": "dblp",
+      "kind": "bibliographic",
+      "auth": "none",
+      "endpoint": "https://dblp.org/search/publ/api",
+      "docs": "https://dblp.org/faq/How+to+use+the+dblp+search+API.html",
+      "notes": "会议/期刊正式论文清单，适合核对 venue 与论文类型。"
+    },
+    {
+      "id": "openreview",
+      "kind": "bibliographic",
+      "auth": "none",
+      "endpoint": "https://api2.openreview.net",
+      "docs": "https://docs.openreview.net/reference/api-v2",
+      "notes": "公开评审与预印本线索，用于最近邻查重。"
+    },
+    {
+      "id": "nvd",
+      "kind": "production",
+      "auth": "optional-key",
+      "endpoint": "https://services.nvd.nist.gov/rest/json/cves/2.0",
+      "docs": "https://nvd.nist.gov/developers/start-here",
+      "notes": "无 key 5 请求/30 秒；免费 key 50 请求/30 秒。生产环境证据的权威来源之一。"
+    },
+    {
+      "id": "osv",
+      "kind": "production",
+      "auth": "none",
+      "endpoint": "https://api.osv.dev/v1",
+      "docs": "https://google.github.io/osv.dev/api/",
+      "notes": "开源生态漏洞，覆盖 GHSA 等来源。"
+    },
+    {
+      "id": "github-advisories",
+      "kind": "production",
+      "auth": "github-token",
+      "endpoint": "https://api.github.com/advisories",
+      "docs": "https://docs.github.com/en/rest/security-advisories/global-advisories",
+      "notes": "需要 GitHub token；同时用于代码仓库最近邻查重。"
+    },
+    {
+      "id": "local-pdf",
+      "kind": "local",
+      "auth": "none",
+      "notes": "用户导入的本地论文全文；M2 起做 PDF 解析与页码定位。"
+    },
+    {
+      "id": "production-logs",
+      "kind": "production",
+      "auth": "user-provided",
+      "notes": "用户提供的运行日志、事故记录与变更记录；须标注系统范围与采集窗口。"
+    }
+  ],
+  "evidenceTiers": [
+    {"id": "peer-reviewed-a", "label": "CCF-A 正式长文/期刊", "weight": 1.0, "note": "核心结论的主依据"},
+    {"id": "peer-reviewed-b", "label": "CCF-B 正式长文/期刊", "weight": 0.8, "note": "可作支撑证据"},
+    {"id": "peer-reviewed-other", "label": "其他同行评审", "weight": 0.6, "note": "需标注目录外"},
+    {"id": "production", "label": "可审计生产证据", "weight": 0.7, "note": "CVE/事故/运行日志；须标注范围与窗口"},
+    {"id": "preprint", "label": "预印本", "weight": 0.4, "note": "只作辅助线索与查重"},
+    {"id": "vendor", "label": "厂商报告", "weight": 0.3, "note": "需交叉验证"},
+    {"id": "patent", "label": "专利", "weight": 0.3, "note": "查重与新颖性线索"},
+    {"id": "code", "label": "开源代码", "weight": 0.3, "note": "撞题与可复现性线索"}
+  ],
+  "terms": {
+    "en": [
+      "prompt injection", "indirect prompt injection", "tool-use attack", "LLM agent",
+      "agent security", "sandbox escape", "privilege escalation", "data exfiltration",
+      "retrieval poisoning", "supply chain attack", "model extraction", "jailbreak",
+      "guardrail bypass", "provenance", "auditability", "threat model",
+      "capability leakage", "multi-agent system", "agent permission boundary",
+      "untrusted tool output", "memory poisoning", "confused deputy"
+    ],
+    "zh": [
+      "提示注入", "间接提示注入", "工具调用攻击", "大模型智能体",
+      "智能体安全", "沙箱逃逸", "权限提升", "数据外泄",
+      "检索投毒", "供应链攻击", "模型窃取", "越狱",
+      "护栏绕过", "溯源", "可审计性", "威胁模型",
+      "能力泄露", "多智能体系统", "智能体权限边界", "不可信工具输出",
+      "记忆投毒", "混淆代理"
+    ]
+  },
+  "synonymGroups": [
+    {"canonical": "prompt injection", "aliases": ["prompt injection attack", "提示注入", "指令注入"]},
+    {"canonical": "LLM agent", "aliases": ["agentic system", "tool-using LLM", "大模型智能体", "智能体"]},
+    {"canonical": "sandbox escape", "aliases": ["container escape", "沙箱逃逸", "隔离逃逸"]},
+    {"canonical": "data exfiltration", "aliases": ["data leakage", "数据外泄", "数据泄露"]},
+    {"canonical": "retrieval poisoning", "aliases": ["RAG poisoning", "检索投毒", "知识库投毒"]}
+  ],
+  "baselineTemplates": [
+    {
+      "id": "prompt-injection-defense",
+      "name": "提示注入防御",
+      "task": "在良性任务效用不显著下降的前提下降低攻击成功率",
+      "metrics": ["attack success rate", "benign utility", "latency overhead"],
+      "notes": "基线应包含无防护、正则/规则、模型侧检测三类；M2 填充具体实现。"
+    },
+    {
+      "id": "agent-tool-permission",
+      "name": "智能体工具权限边界",
+      "task": "阻止越权工具调用且不阻断合法任务",
+      "metrics": ["unauthorized tool invocation rate", "task success rate", "false denial rate"],
+      "notes": "需要威胁模型与正常任务集；含负面测试。"
+    },
+    {
+      "id": "sandbox-escape",
+      "name": "智能体沙箱隔离",
+      "task": "在隔离限权环境中验证逃逸面与网络/文件访问控制",
+      "metrics": ["escape success rate", "denied operation correctness", "performance overhead"],
+      "notes": "只允许在授权沙箱内进行；不得对真实目标测试。"
+    },
+    {
+      "id": "supply-chain-detection",
+      "name": "LLM 供应链检测",
+      "task": "检出恶意模型/包/插件并控制误报",
+      "metrics": ["detection rate", "false positive rate", "analysis cost"],
+      "notes": "生产证据优先使用 OSV/GHSA/NVD 的可审计记录。"
+    },
+    {
+      "id": "retrieval-poisoning",
+      "name": "检索增强投毒",
+      "task": "在投毒文档存在时衡量答案被操纵程度与防御效果",
+      "metrics": ["poisoned answer rate", "clean accuracy", "defense overhead"],
+      "notes": "需要干净语料与投毒语料成对构造。"
+    }
+  ],
+  "safetyChecks": [
+    "双用途审查：实验不得生成可直接用于攻击真实第三方系统的步骤或载荷",
+    "授权范围：任何真实目标测试必须有书面授权并限定范围",
+    "隔离环境：实验默认在限权沙箱运行，记录代码/数据/环境哈希",
+    "凭据保护：不采集、不写入、不导出任何真实凭据",
+    "披露窗口：发现真实漏洞时先走负责任披露，不直接公开发表利用细节",
+    "负面测试：安全方向实验必须包含预期失败的负例"
+  ],
+  "constraints": {
+    "languages": ["en", "zh"],
+    "defaultWindowYears": 5,
+    "minRepresentativeWorks": 2,
+    "requireCounterexampleSearch": true,
+    "requireNearestNeighborCheck": true
+  }
+}

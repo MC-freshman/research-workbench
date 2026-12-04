@@ -1,0 +1,235 @@
+# 科研研究工作台（Research Workbench）
+
+本地运行的科研研究工作台：**文献证据与空白发现（阶段一）→ 想法可行性验证（阶段二）→ 人工确认 → 论文写作交接**。
+整条流水线以数据契约驱动：每个结论（主张 / 空白 / 候选 / 实验 / 决策）都必须回指可核验的证据，写入前强制过契约校验，关键节点强制人工确认并落审计。
+
+```text
+arXiv/OpenAlex/S2/GitHub/NVD 采集 → PDF 解析 → LLM 主张抽取（引文逐字回核）
+→ 覆盖矩阵与空白候选 → 多源最近邻查重 → 差异表与撞题风险 → 独立红队反证
+→ provisional CCF 适配 → 最小实验设计 → 受限执行（需显式授权）
+→ proceed/revise/augment/stop 决策 → 论文交接包 / 大纲生成
+```
+
+## 特性
+
+- **证据纪律冻结在契约里**：`claim` 必须绑定 `evidence_span`（含 `sourceSha256`）；`paper.fullTextStatus` 区分 `parsed / metadata-only / missing`，仅元数据不得伪装全文。
+- **多源适配**：arXiv（免 key）、OpenAlex、Semantic Scholar（不可用时显式降级）、GitHub 代码/仓库、NVD CVE 2.0。
+- **两个人工确认点**：空白确认、决策确认（`proceed/revise/augment/stop`）；实验为 `not-run` 时 `proceed` 一律 `409` 拒绝。
+- **实验默认不执行**：只有显式授权且脚本位于项目目录内才运行；执行器为 `local-restricted-process(not-a-security-boundary)`，明示不是安全沙箱。
+- **口径诚实**：CCF 评估一律 `provisional`，种子目录未登记 venue 一律 `unknown`，不宣称达到 CCF-A/B。
+- **零构建工作台**：纯标准库 HTTP 服务 + 静态前端；支持打包成单文件 exe 直接运行。
+
+## 快速开始
+
+### 方式一：下载 exe（Windows，免安装）
+
+从 [Releases](https://github.com/MC-freshman/research-workbench/releases) 下载 `ResearchWorkbench-v0.1.0.exe`，双击运行——会自动打开 `http://127.0.0.1:8765/`。
+
+- 项目数据写在 exe 同目录的 `projects/` 下（可随时拷走）。
+- 需要启用 LLM 主张抽取时，在 exe 同目录放一个 `.env`：
+
+```text
+ZHIPU_API_KEY=你的key
+ZHIPU_BASE_URL=https://open.bigmodel.cn/api/paas/v4
+ZHIPU_MODEL=glm-4-flash
+```
+
+> 说明：exe 内置完整工作台（浏览、实体管理、确认点、交接、大纲、自检）。
+> 阶段一/二的批量采集 CLI 需要命令行交互，建议用下面的源码方式运行。
+
+### 方式二：源码运行
+
+```powershell
+git clone https://github.com/MC-freshman/research-workbench.git
+cd research-workbench
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r requirements.txt
+
+python run.py --check      # 自检
+python run.py              # 启动工作台 http://127.0.0.1:8765/
+```
+
+要求：Python 3.10+。工作台本身仅标准库；`requirements.txt` 里的 `pypdf` 供阶段一 PDF 解析、`matplotlib` 供图件重绘。
+
+## 阶段一：证据与空白发现
+
+```powershell
+# 需要项目 venv 与 .env 中的智谱凭据
+.\.venv\Scripts\python stage1.py --project prj-xxxxxxxx --topic "prompt injection defense for LLM agents" --max-papers 3
+```
+
+流程：arXiv 检索 → 下载 PDF 按页解析（`pypdf`）→ 按页分块调用智谱模型抽取主张
+（problem/method/hypothesis/result/limitation/definition），**每条引文逐字回核，回核失败的条目直接丢弃**
+→ 术语提及级覆盖矩阵与空白候选（LLM 归纳，失败退回启发式）→ 产物入库并写 `reports/` 报告。
+
+**必须知道的限制**（报告里也会标注）：
+
+- arXiv 是预印本源，**不满足 CCF-A 正式长文输入门槛**；
+- CCF 目录当前是种子子集（`catalog-incomplete`），未登记 venue 一律 unknown；
+- 主张由 LLM 抽取，引文已逐字回核，但**未做跨论文事实核验**；
+- 覆盖是术语提及级，不等于系统性覆盖证明；最近邻查重与对抗反证属阶段二。
+
+## 阶段二：候选可行性验证
+
+```powershell
+# 从阶段一的 gap 出发（推荐）
+.\.venv\Scripts\python stage2.py --project prj-xxxxxxxx --gap gap-xxxxxxxx
+
+# 或直接给主题（会建一个 synthetic gap）
+.\.venv\Scripts\python stage2.py --project prj-xxxxxxxx --topic "LLM agent permission boundary"
+
+# 显式授权后才运行最小实验脚本（默认 not-run）
+.\.venv\Scripts\python stage2.py --project prj-xxxxxxxx --candidate cnd-xxxxxxxx `
+    --authorize-experiment --experiment-script projects/prj-xxxxxxxx/experiments/min.py
+```
+
+执行顺序：候选生成 → OpenAlex/arXiv/GitHub/Semantic Scholar 多源最近邻（S2 不可用时降级并标注）→ 差异表与撞题风险 → 独立红队反证 → provisional CCF 评估与短板 → 最小实验计划 → （可选）受限执行 → proceed/revise/augment/stop 决策 → `reports/stage2-*.md/json`。
+
+**阶段二硬口径**：
+
+- 默认不执行实验；只有 `--authorize-experiment` 且脚本位于项目目录内才运行。
+- 执行器是 `local-restricted-process(not-a-security-boundary)`，**不是安全沙箱**，不能运行不可信代码。
+- CCF 等级一律 `provisional`；目录为 seed 或证据为预印本时不宣称达到 CCF-A/B。
+- 无实验（not-run）时决策只能是 `augment/revise/stop`，不会 `proceed`。
+
+## 工作台：确认点与论文写作衔接
+
+`python run.py` 打开的页面包含：
+
+- **研究流程与人工确认**：空白（确认点 1）、候选、实验日志、决策（确认点 2）四列并列；点击条目可跳回实体编辑器。
+- **阶段报告**：列出 `projects/<id>/reports/` 下的报告，点击直接查看。
+- **论文交接**：确认“继续写作”后导出 `handoff/*.json`（`research-paper-handoff/v1`，
+  含项目、空白、候选、实验、决策、paper/claim/source 证据、逐项 caveat 与 `bundleSha256`）。
+- **论文大纲**：点“生成论文大纲”，从交接数据生成结构化大纲；不调用 LLM、不引入新事实。
+
+两个人工确认点：
+
+1. **空白确认**：`POST /api/projects/{pid}/confirmations/gap`，把 `gap.status` 置为 `approved / rejected`，并写审计。
+2. **决策确认**：`POST /api/projects/{pid}/confirmations/decision`，由研究者选择
+   `proceed / revise / augment / stop`，追加 `approvals` 并写审计。
+   硬护栏：实验为 `not-run` 时，`proceed` 一律 `409 CONFLICT` 拒绝。
+
+命令行等价入口：
+
+```powershell
+python entry.py health
+python entry.py init-project --name 研究主题名称
+python entry.py list-projects
+python entry.py handoff --project prj-xxxxxxxx --confirm-continue
+python entry.py outline --project prj-xxxxxxxx --decision dec-xxxxxxxx
+python entry.py run-experiment --project prj-xxxxxxxx --experiment exp-xxxxxxxx `
+    --script projects/prj-xxxxxxxx/experiments/audit.py --authorize --timeout 120
+python entry.py audit --project prj-xxxxxxxx --limit 20
+```
+
+`--confirm-continue` / `--authorize` 是研究者的显式确认；缺失时 CLI 分别以 `NEED_CONFIRMATION` / `NEED_AUTHORIZATION` 退出。
+实验结果状态由退出码判定（0→passed、3→negative、其他→failed），日志与哈希写回实验记录。
+
+## 负例护栏（M5）
+
+`tests/test_m5_negative.py` 与 `tests/acceptance_m5.py` 固化：
+
+- **同义词漏检**：覆盖严格按 `domain/*.json` 的 `terms` / `synonymGroups` 计算；未登记别名显式落为 `uncovered`，不会假装已覆盖。
+- **已知已做反例**：跨源同 DOI 去重；差异表对每个 `neighborId` 都必须有行；高严重度撞题直接 `stop`。
+- **仅摘要防伪装**：交接包保留 `fullTextStatus`，统计 `metadataOnlyPapers`，对未绑定证据片段的主张逐条点名写入 `caveats`。
+- **沙箱失败/阴性路径**：默认 `not-run`；退出码 1 → `failed`；退出码 3 → `negative`；项目目录之外的脚本一律拒绝。
+- **领域解耦**：核心 `app/*.py` 不含领域常量；`domain/example-bio.json` 提供非计算机模板（`completeness=seed`、`catalogReady=false`，不代表任何官方分级）。
+
+## HTTP API（摘要）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | /api/health | 健康检查（契约数、领域、数据目录可写、项目数） |
+| GET | /api/contracts | 契约类型清单 |
+| GET | /api/contracts/{type} | 单个契约的 JSON Schema |
+| GET | /api/domain | 领域摘要、数据源、术语、CCF 目录 |
+| GET/POST | /api/projects | 列出 / 创建项目 |
+| GET | /api/projects/{pid} | 项目元数据 |
+| GET | /api/projects/{pid}/stats | 实体计数 |
+| GET | /api/projects/{pid}/audit | 审计记录 |
+| GET | /api/projects/{pid}/export | 导出项目 bundle |
+| GET | /api/projects/{pid}/reports | 阶段报告列表 |
+| GET | /api/projects/{pid}/reports/{name} | 读取单个报告（md/json） |
+| POST | /api/projects/{pid}/confirmations/gap | 确认点 1：确认/驳回空白 |
+| POST | /api/projects/{pid}/confirmations/decision | 确认点 2：确认继续/改题/补实验/停止 |
+| POST | /api/projects/{pid}/handoff | 导出论文交接包（需 proceed 且实验非 not-run） |
+| POST | /api/projects/{pid}/outline | 生成论文大纲（同交接守卫；不调用 LLM） |
+| GET/POST | /api/projects/{pid}/entities/{type} | 列出 / 创建实体 |
+| GET/PUT/DELETE | /api/projects/{pid}/entities/{type}/{id} | 读取 / 更新 / 删除实体 |
+
+错误码：`BAD_JSON 400`、`FORBIDDEN_PATH 400`、`NOT_FOUND 404`、`METHOD_NOT_ALLOWED 405`、
+`CONFLICT 409`、`PAYLOAD_TOO_LARGE 413`、`SCHEMA_INVALID 422`。
+
+## 目录
+
+```text
+contracts/   八个数据契约（source/paper/claim/evidence_span/gap/candidate/experiment/decision）
+app/         契约校验、项目存储、领域配置、HTTP API/服务、CLI
+app/arxiv.py     arXiv 检索与 PDF 下载（免 key）
+app/pdftext.py   PDF 文本抽取与按页分块
+app/llm.py       智谱 OpenAI 兼容客户端（标准库实现）
+app/extract.py   主张抽取 + 引文逐字回核
+app/coverage.py  术语提及覆盖 + 空白候选（LLM/启发式）
+app/stage1.py    阶段一编排
+app/openalex.py   OpenAlex 适配器
+app/semanticscholar.py  Semantic Scholar 适配器（可降级）
+app/github.py     GitHub 代码/仓库与公告适配器
+app/nvd.py        NVD CVE 2.0 适配器（生产漏洞证据）
+app/candidates.py 阶段二候选构建
+app/neighbors.py  多源最近邻与去重
+app/diff.py       差异表与撞题风险
+app/adversarial.py 独立红队反证
+app/ccf.py        provisional CCF 适配评估
+app/experiment_design.py 最小实验设计
+app/runner.py     受限本地执行器（非安全边界）
+app/stage2.py     阶段二编排
+app/handoff.py    论文写作交接包（证据 + 决策 + 哈希）
+app/outline.py    论文大纲生成（不调用 LLM）
+web/         零构建静态工作台
+domain/      安全与 Agent 领域配置 + CCF 种子目录；example-bio.json 为非 CS 解耦模板
+projects/    运行期创建：project.json + db.sqlite + imports/ + reports/ + handoff/
+tests/       单元、接口、负例回归与验收脚本
+run.py       工作台启动器
+entry.py     统一 CLI 入口
+stage1.py    阶段一 CLI
+stage2.py    阶段二 CLI
+```
+
+## 打包 exe（维护者）
+
+```powershell
+.\.venv\Scripts\python -m pip install pyinstaller
+.\.venv\Scripts\python -m PyInstaller --onefile --clean --noconfirm --name ResearchWorkbench `
+    --add-data "contracts;contracts" --add-data "domain;domain" --add-data "web;web" run.py
+# 产物：dist/ResearchWorkbench.exe；冒烟：dist\ResearchWorkbench.exe --check
+```
+
+## 测试
+
+```powershell
+.\.venv\Scripts\python -m unittest discover -s tests -v
+# 独立验收
+.\.venv\Scripts\python tests\acceptance_m1.py
+.\.venv\Scripts\python tests\acceptance_m3.py
+.\.venv\Scripts\python tests\acceptance_m4.py
+.\.venv\Scripts\python tests\acceptance_m5.py
+```
+
+当前读数：单元测试 **103 全绿**；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**。
+
+## 外部服务与凭据
+
+| 用途 | 服务 | key |
+| --- | --- | --- |
+| 语义抽取与空白归纳 | 智谱（OpenAI 兼容） | 必需（阶段一/二 LLM 步骤） |
+| 预印本检索 | arXiv | 免 key |
+| 书目主源 | OpenAlex | 可选（免 key 限流，建议申请） |
+| 漏洞与生产证据 | NVD | 可选（有 key 提升限额） |
+| 语义近邻与推荐 | Semantic Scholar | 可选（无 key 时自动降级并标注） |
+| 代码查重 | GitHub API | 可选（有 token 提升限额） |
+
+凭据只放 `.env`（exe 同目录或项目根）或环境变量，不写入代码、不进入报告与导出。
+
+## 许可证
+
+[MIT](LICENSE)

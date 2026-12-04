@@ -1,0 +1,149 @@
+"""智谱（OpenAI 兼容）聊天客户端：只依赖标准库，JSON 输出带容错解析。
+
+凭据从项目 .env 或环境变量读取，不写入代码、不打印。
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+if getattr(sys, "frozen", False):
+    ENV_FILE = Path(sys.executable).resolve().parent / ".env"
+else:
+    ENV_FILE = ROOT / ".env"
+
+
+class LLMError(Exception):
+    pass
+
+
+class LLMJsonError(LLMError):
+    """模型输出不是合法 JSON；保留原文以便调用方抢救完整条目。"""
+
+    def __init__(self, message, content=""):
+        super().__init__(message)
+        self.content = content
+
+
+def load_env(path=ENV_FILE):
+    values = {}
+    if path and Path(path).is_file():
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            name, value = line.split("=", 1)
+            values[name.strip()] = value.strip()
+    for name in ("ZHIPU_API_KEY", "ZHIPU_BASE_URL", "ZHIPU_MODEL", "ZHIPU_MODEL_REASON"):
+        if os.environ.get(name):
+            values[name] = os.environ[name]
+    return values
+
+
+def strip_code_fence(text):
+    text = text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    return text.strip()
+
+
+def extract_json(text):
+    cleaned = strip_code_fence(text)
+    try:
+        return json.loads(cleaned)
+    except ValueError:
+        pass
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start >= 0 and end > start:
+        try:
+            return json.loads(cleaned[start:end + 1])
+        except ValueError as exc:
+            raise LLMJsonError("model returned non-JSON: " + cleaned[:300], cleaned) from exc
+    raise LLMJsonError("model returned no JSON object: " + cleaned[:300], cleaned)
+
+
+class ChatClient:
+    def __init__(self, api_key=None, base_url=None, model=None, timeout=180):
+        env = load_env()
+        self.api_key = api_key or env.get("ZHIPU_API_KEY")
+        self.base_url = (base_url or env.get("ZHIPU_BASE_URL")
+                         or "https://open.bigmodel.cn/api/paas/v4").rstrip("/")
+        self.model = model or env.get("ZHIPU_MODEL") or "glm-4-flash"
+        self.timeout = timeout
+        if not self.api_key:
+            raise LLMError("ZHIPU_API_KEY is missing (project .env or environment)")
+
+    def chat(self, messages, temperature=0.2, max_tokens=4000, retries=2):
+        body = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        last_error = None
+        for attempt in range(retries + 1):
+            request = urllib.request.Request(
+                self.base_url + "/chat/completions", data=data,
+                headers={"Content-Type": "application/json",
+                         "Authorization": "Bearer " + self.api_key},
+                method="POST")
+            try:
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    payload = json.loads(response.read())
+                return payload
+            except urllib.error.HTTPError as exc:
+                detail = ""
+                try:
+                    detail = exc.read().decode("utf-8", "replace")[:300]
+                except Exception:  # noqa: BLE001
+                    pass
+                last_error = "HTTP %s %s" % (exc.code, detail)
+                if exc.code in (429, 500, 502, 503, 504) and attempt < retries:
+                    time.sleep(3 * (attempt + 1))
+                    continue
+                raise LLMError(last_error) from exc
+            except (urllib.error.URLError, TimeoutError) as exc:
+                last_error = repr(exc)[:300]
+                if attempt < retries:
+                    time.sleep(3 * (attempt + 1))
+                    continue
+                raise LLMError(last_error) from exc
+        raise LLMError(last_error or "unknown LLM failure")
+
+    def complete_json(self, system, user, temperature=0.2, max_tokens=4000):
+        payload = self.chat([
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ], temperature=temperature, max_tokens=max_tokens)
+        try:
+            content = payload["choices"][0]["message"]["content"]
+        except (KeyError, IndexError) as exc:
+            raise LLMError("unexpected response shape: " + json.dumps(payload)[:300]) from exc
+        try:
+            return extract_json(content), payload.get("usage") or {}
+        except LLMError:
+            # 截断或夹带解释时，追加一次修复请求：只保留完整条目，输出合法 JSON。
+            repair = self.chat([
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+                {"role": "assistant", "content": content},
+                {"role": "user", "content": "上面的输出不是合法 JSON（可能被截断）。"
+                                             "请只输出修正后的合法 JSON，不要 Markdown、不要解释；"
+                                             "删去不完整的条目，保留已经完整的条目。"},
+            ], temperature=0.0, max_tokens=max_tokens)
+            try:
+                repaired = repair["choices"][0]["message"]["content"]
+            except (KeyError, IndexError) as exc:
+                raise LLMError("repair response shape invalid") from exc
+            return extract_json(repaired), (repair.get("usage") or {})

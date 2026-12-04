@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""阶段二 CLI：候选可行性验证（默认不执行实验）。
+
+用法：
+  .venv\\Scripts\\python stage2.py --project prj-xxxxxxxx --gap gap-xxxxxxxx
+  .venv\\Scripts\\python stage2.py --project prj-xxxxxxxx --topic "LLM agent permission boundary"
+  .venv\\Scripts\\python stage2.py --project prj-xxxxxxxx --candidate cnd-xxxxxxxx \\
+      --authorize-experiment --experiment-script projects/prj-xxxxxxxx/experiments/min.py
+"""
+import argparse
+import json
+import sys
+
+from app.stage2 import run_stage2
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="科研研究系统 · 阶段二")
+    parser.add_argument("--project", required=True)
+    parser.add_argument("--gap", default=None)
+    parser.add_argument("--candidate", default=None)
+    parser.add_argument("--topic", default=None)
+    parser.add_argument("--max-neighbors", type=int, default=8)
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--data-dir", default=None)
+    parser.add_argument("--authorize-experiment", action="store_true")
+    parser.add_argument("--experiment-script", default=None)
+    parser.add_argument("--timeout", type=int, default=120)
+    args = parser.parse_args(argv)
+    try:
+        summary = run_stage2(
+            args.project, gap_id=args.gap, candidate_id=args.candidate, topic=args.topic,
+            max_neighbors=args.max_neighbors, authorize=args.authorize_experiment,
+            experiment_script=args.experiment_script, timeout=args.timeout,
+            model=args.model, data_dir=args.data_dir,
+            progress=lambda message: print("[stage2] " + message, file=sys.stderr))
+    except Exception as exc:  # noqa: BLE001
+        print(json.dumps({"stage": "stage2", "ok": False,
+                          "error": {"code": getattr(exc, "code", "STAGE2_FAILED"),
+                                    "message": str(exc)}}, ensure_ascii=False, indent=1))
+        return 2
+    print(json.dumps(summary, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

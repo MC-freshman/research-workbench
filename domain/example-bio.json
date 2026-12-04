@@ -1,0 +1,59 @@
+{
+  "schema": "research-domain/v1",
+  "id": "biomed-microbiome",
+  "name": "生物医学·微生物组（解耦模板）",
+  "version": "0.1.0-template",
+  "description": "非计算机领域配置模板：只用于验证领域解耦与加载，不是生产目录，也不代表任何官方分级。",
+  "catalog": {
+    "id": "biomed-template-catalog",
+    "version": "2026-12-03",
+    "file": "example-bio-catalog.json",
+    "completeness": "seed",
+    "note": "示例目录仅含占位 venue，未接入官方分级；不得据此宣称任何等级。"
+  },
+  "arxivCategories": ["q-bio.QM", "q-bio.GN"],
+  "rankingPolicy": {
+    "inputFloor": "A",
+    "outputFloor": "B",
+    "unknownVenueRank": "unknown",
+    "fullPaperOnly": true,
+    "requireFullCatalogBeforeScreening": true,
+    "note": "模板口径与安全领域相同；目录完整性与官方口径须由领域维护者另行补齐。"
+  },
+  "sources": [
+    {"id": "pubmed", "kind": "bibliographic", "auth": "none-or-optional-key",
+     "notes": "模板示例：生物医学书目检索。"},
+    {"id": "europe-pmc", "kind": "bibliographic", "auth": "none",
+     "notes": "模板示例：开放获取全文线索。"},
+    {"id": "biorxiv", "kind": "preprint", "auth": "none",
+     "notes": "模板示例：预印本，只作辅助线索。"},
+    {"id": "local-pdf", "kind": "local", "auth": "none",
+     "notes": "用户导入的本地全文。"}
+  ],
+  "terms": {
+    "en": ["antimicrobial resistance", "microbiome", "metagenomics", "AMR gene"],
+    "zh": ["抗菌耐药", "微生物组", "宏基因组", "耐药基因"]
+  },
+  "synonymGroups": [
+    {"canonical": "antimicrobial resistance", "aliases": ["AMR", "antibiotic resistance", "抗菌耐药"]},
+    {"canonical": "microbiome", "aliases": ["microbiota", "微生物组", "菌群"]}
+  ],
+  "baselineTemplates": [
+    {"id": "amr-detection-baseline", "name": "耐药基因检测基线",
+     "task": "在独立测试集上比较检测灵敏度与特异度",
+     "metrics": ["sensitivity", "specificity", "runtime"],
+     "notes": "基线应包含比对法与至少一种学习法；数据须去标识化。"}
+  ],
+  "safetyChecks": [
+    "不采集、不导出可识别个人身份的原始健康数据",
+    "双用途审查：不得输出可直接用于增强病原体耐药性的操作细节",
+    "实验默认在限权环境运行并记录哈希"
+  ],
+  "constraints": {
+    "languages": ["en", "zh"],
+    "defaultWindowYears": 5,
+    "minRepresentativeWorks": 2,
+    "requireCounterexampleSearch": true,
+    "requireNearestNeighborCheck": true
+  }
+}

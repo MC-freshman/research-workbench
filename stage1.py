@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""阶段一 CLI：arXiv 采集 → 主张抽取 → 覆盖与空白报告。
+
+用法：
+  .venv\\Scripts\\python stage1.py --project prj-xxxxxxxx --topic "prompt injection defenses for LLM agents"
+  .venv\\Scripts\\python stage1.py --project prj-xxxxxxxx --topic "..." --max-papers 5 --model glm-4-flash
+"""
+import argparse
+import json
+import sys
+
+from app.stage1 import run
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="科研研究系统 · 阶段一")
+    parser.add_argument("--project", required=True)
+    parser.add_argument("--topic", required=True)
+    parser.add_argument("--data-dir", default=None)
+    parser.add_argument("--max-papers", type=int, default=3)
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--pages", type=int, default=10, help="每篇解析的最大页数")
+    parser.add_argument("--max-chunks", type=int, default=4, help="每篇最多抽取的块数")
+    parser.add_argument("--no-llm", action="store_true", help="只采集与解析，不调用模型")
+    args = parser.parse_args(argv)
+    try:
+        summary = run(args.project, args.topic, data_dir=args.data_dir,
+                      max_papers=args.max_papers, model=args.model, page_limit=args.pages,
+                      max_chunks=args.max_chunks, use_llm=not args.no_llm,
+                      progress=lambda message: print("[stage1] " + message, file=sys.stderr))
+    except Exception as exc:  # noqa: BLE001
+        print(json.dumps({"stage": "stage1", "ok": False,
+                          "error": {"code": getattr(exc, "code", "STAGE1_FAILED"),
+                                    "message": str(exc)}}, ensure_ascii=False, indent=1))
+        return 2
+    print(json.dumps(summary, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

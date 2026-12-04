@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>科研研究工作台</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>科研研究工作台</h1>
+      <span class="version" id="version">-</span>
+    </div>
+    <div class="health" id="health">正在检查健康状态…</div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <section class="panel">
+        <h2>项目</h2>
+        <ul id="project-list" class="project-list"></ul>
+      </section>
+      <section class="panel">
+        <h2>新建项目</h2>
+        <form id="create-form" class="stack">
+          <label>名称<input name="name" required maxlength="200" placeholder="例如：提示注入防御空白分析"></label>
+          <label>领域<input name="domain" value="security-agent" maxlength="100"></label>
+          <label>描述<textarea name="description" rows="3" maxlength="2000" placeholder="研究范围、约束与时间窗口"></textarea></label>
+          <button type="submit">创建项目</button>
+        </form>
+        <p class="hint" id="domain-hint"></p>
+      </section>
+    </aside>
+
+    <main class="main">
+      <section class="panel" id="project-panel" hidden>
+        <div class="panel-head">
+          <h2 id="project-title">项目</h2>
+          <span class="meta" id="project-meta"></span>
+        </div>
+        <div class="stats" id="stats"></div>
+        <div class="tabs" id="type-tabs"></div>
+        <div class="entity-area">
+          <div class="entity-list-wrap">
+            <div class="toolbar">
+              <button id="new-entity">新建实体</button>
+              <button id="template-entity" class="secondary">插入模板</button>
+              <button id="refresh-entities" class="secondary">刷新</button>
+            </div>
+            <ul id="entity-list" class="entity-list"></ul>
+          </div>
+          <div class="editor-wrap">
+            <div class="toolbar">
+              <strong id="editor-title">实体编辑器</strong>
+              <span class="meta" id="editor-status"></span>
+            </div>
+            <textarea id="editor" spellcheck="false" placeholder="选择或新建实体后在此编辑 JSON"></textarea>
+            <div class="toolbar">
+              <button id="save-entity">校验并保存</button>
+              <button id="delete-entity" class="danger">删除</button>
+            </div>
+            <pre id="result" class="result"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="flow-panel" hidden>
+        <div class="panel-head">
+          <h2>研究流程与人工确认</h2>
+          <button id="refresh-flow" class="secondary">刷新</button>
+        </div>
+        <p class="hint">确认点 1：选定进入验证的空白；确认点 2：实验后确认继续写作 / 改题 / 补实验 / 停止。只有确认“继续”且实验非 not-run 才允许导出论文交接包。</p>
+        <div class="flow-grid">
+          <div class="flow-col">
+            <h3>空白 · 确认点 1</h3>
+            <ul id="flow-gaps" class="flow-list"></ul>
+          </div>
+          <div class="flow-col">
+            <h3>候选</h3>
+            <ul id="flow-candidates" class="flow-list"></ul>
+          </div>
+          <div class="flow-col">
+            <h3>实验日志</h3>
+            <ul id="flow-experiments" class="flow-list"></ul>
+          </div>
+          <div class="flow-col">
+            <h3>决策 · 确认点 2</h3>
+            <ul id="flow-decisions" class="flow-list"></ul>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button id="export-handoff">确认继续并导出论文交接包</button>
+          <span class="meta" id="handoff-status"></span>
+        </div>
+        <div class="toolbar">
+          <button id="generate-outline">生成论文大纲</button>
+          <span class="meta" id="outline-status"></span>
+        </div>
+      </section>
+
+      <section class="panel" id="reports-panel" hidden>
+        <div class="panel-head">
+          <h2>阶段报告</h2>
+          <button id="refresh-reports" class="secondary">刷新</button>
+        </div>
+        <div class="report-area">
+          <ul id="report-list" class="report-list"></ul>
+          <pre id="report-view" class="report-view">选择左侧报告查看内容</pre>
+        </div>
+      </section>
+
+      <section class="panel" id="audit-panel" hidden>
+        <div class="panel-head">
+          <h2>审计</h2>
+          <button id="refresh-audit" class="secondary">刷新</button>
+        </div>
+        <ol id="audit-list" class="audit-list"></ol>
+      </section>
+
+      <section class="panel" id="empty-panel">
+        <h2>开始</h2>
+        <p>左侧创建或选择一个项目；进入后按实体类型读写标准契约（source / paper / claim / evidence_span / gap / candidate / experiment / decision）。</p>
+        <p class="hint">M1 只做骨架与契约：不联网、不调用模型；外部 API 在 M2 接入。</p>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

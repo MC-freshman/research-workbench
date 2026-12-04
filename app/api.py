@@ -1,0 +1,305 @@
+"""HTTP API：路由、错误码、请求体上限与路径防护。
+
+错误码约定见 ARCHITECT 冻结的接口契约：
+BAD_JSON 400 / FORBIDDEN_PATH 400 / METHOD_NOT_ALLOWED 405 / NOT_FOUND 404 /
+CONFLICT 409 / PAYLOAD_TOO_LARGE 413 / SCHEMA_INVALID 422。
+"""
+from __future__ import annotations
+
+import json
+import tempfile
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from . import __version__
+from .handoff import HandoffError, build_handoff, write_handoff
+from .outline import OutlineError, build_outline, write_outline
+from .store import StoreError, utc_now
+
+
+class HttpError(Exception):
+    def __init__(self, status, code, message, details=None):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+        self.message = message
+        self.details = details or []
+
+
+def _error(status, code, message, details=None):
+    body = {"error": {"code": code, "message": message}}
+    if details:
+        body["error"]["details"] = details
+    return status, body
+
+
+class Api:
+    def __init__(self, contracts, store, domain, data_dir):
+        self.contracts = contracts
+        self.store = store
+        self.domain = domain
+        self.data_dir = Path(data_dir)
+
+    # ---------- 健康 ----------
+    def health(self):
+        writable = True
+        try:
+            with tempfile.NamedTemporaryFile(dir=str(self.data_dir), delete=True):
+                pass
+        except OSError:
+            writable = False
+        summary = self.domain.summary()
+        return {
+            "status": "ok",
+            "version": __version__,
+            "dataDir": str(self.data_dir),
+            "dataDirWritable": writable,
+            "contractsLoaded": len(self.contracts.types()),
+            "contractTypes": self.contracts.types(),
+            "domainId": summary["id"],
+            "catalogCompleteness": summary["catalog"]["completeness"],
+            "catalogReady": summary["catalogReady"],
+            "projects": len(self.store.list_projects()),
+        }
+
+    def _domain_payload(self):
+        return {"summary": self.domain.summary(), "catalog": self.domain.venue_catalog(),
+                "sources": self.domain.document.get("sources", []),
+                "terms": self.domain.document.get("terms", {}),
+                "baselineTemplates": self.domain.document.get("baselineTemplates", []),
+                "safetyChecks": self.domain.document.get("safetyChecks", [])}
+
+    # ---------- 主入口 ----------
+    def handle(self, method, raw_path, body):
+        split = urlsplit(raw_path)
+        segments = [unquote(part) for part in split.path.split("/") if part]
+        if any(part in (".", "..") or "\\" in part for part in segments):
+            return _error(400, "FORBIDDEN_PATH", "path traversal is not allowed")
+        query = parse_qs(split.query)
+        try:
+            return self._dispatch(method.upper(), segments, query, body)
+        except HttpError as exc:
+            return _error(exc.status, exc.code, exc.message, exc.details)
+        except StoreError as exc:
+            status = {"NOT_FOUND": 404, "CONFLICT": 409,
+                      "INVALID_PAYLOAD": 422, "INVALID_PROJECT": 422}.get(exc.code, 500)
+            return _error(status, exc.code, exc.message)
+        except Exception as exc:  # noqa: BLE001 - 本地工作台需要可读错误而不是栈
+            return _error(500, "INTERNAL", str(exc))
+
+    def _dispatch(self, method, segments, query, body):
+        if not segments or segments[0] != "api":
+            raise HttpError(404, "NOT_FOUND", "unknown path")
+        parts = segments[1:]
+
+        if parts == ["health"]:
+            if method != "GET":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
+            return 200, self.health()
+        if parts == ["contracts"]:
+            if method != "GET":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
+            return 200, {"validator": "2020-12-strict-subset", "types": self.contracts.list_types()}
+        if len(parts) == 2 and parts[0] == "contracts":
+            if method != "GET":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
+            try:
+                contract = self.contracts.require(parts[1])
+            except KeyError as exc:
+                raise HttpError(404, "NOT_FOUND", "unknown contract: " + parts[1]) from exc
+            return 200, {"type": contract["type"], "file": contract["file"],
+                         "title": contract["title"], "schema": contract["schema"]}
+        if parts == ["domain"]:
+            if method != "GET":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
+            return 200, self._domain_payload()
+
+        if parts == ["projects"]:
+            if method == "GET":
+                return 200, {"projects": self.store.list_projects()}
+            if method == "POST":
+                payload = self._json_body(body)
+                meta = self.store.create_project(
+                    payload.get("name"), payload.get("domain", "security-agent"),
+                    payload.get("description", ""))
+                return 201, meta
+            raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET or POST")
+
+        if len(parts) == 2 and parts[0] == "projects":
+            if method != "GET":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
+            return 200, self.store.get_project(parts[1])
+
+        if len(parts) == 3 and parts[0] == "projects" and parts[2] == "stats" and method == "GET":
+            return 200, self.store.stats(parts[1])
+
+        if len(parts) == 3 and parts[0] == "projects" and parts[2] == "audit" and method == "GET":
+            limit = int((query.get("limit") or ["50"])[0])
+            return 200, {"audit": self.store.audit(parts[1], limit)}
+
+        if len(parts) == 3 and parts[0] == "projects" and parts[2] == "export" and method == "GET":
+            return 200, self.store.export_bundle(parts[1])
+
+        if len(parts) == 3 and parts[0] == "projects" and parts[2] == "reports" and method == "GET":
+            return 200, {"reports": self.store.list_reports(parts[1])}
+
+        if len(parts) == 4 and parts[0] == "projects" and parts[2] == "reports" and method == "GET":
+            return 200, self.store.read_report(parts[1], parts[3])
+
+        if len(parts) == 4 and parts[0] == "projects" and parts[2] == "confirmations":
+            if method != "POST":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use POST")
+            if parts[3] == "gap":
+                return 200, self._confirm_gap(parts[1], self._json_body(body))
+            if parts[3] == "decision":
+                return 200, self._confirm_decision(parts[1], self._json_body(body))
+            raise HttpError(404, "NOT_FOUND", "unknown confirmation: " + parts[3])
+
+        if len(parts) == 3 and parts[0] == "projects" and parts[2] == "handoff":
+            if method != "POST":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use POST")
+            return 201, self._export_handoff(parts[1], self._json_body(body))
+
+        if len(parts) == 3 and parts[0] == "projects" and parts[2] == "outline":
+            if method != "POST":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use POST")
+            return 201, self._generate_outline(parts[1], self._json_body(body))
+
+        if len(parts) == 4 and parts[0] == "projects" and parts[2] == "entities":
+            project_id, entity_type = parts[1], parts[3]
+            self._require_contract(entity_type)
+            if method == "GET":
+                limit = int((query.get("limit") or ["100"])[0])
+                offset = int((query.get("offset") or ["0"])[0])
+                return 200, {"entities": self.store.list_entities(project_id, entity_type, limit, offset),
+                             "type": entity_type}
+            if method == "POST":
+                payload = self._json_body(body)
+                self._validate(entity_type, payload)
+                return 201, self.store.create_entity(project_id, entity_type, payload)
+            raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET or POST")
+
+        if len(parts) == 5 and parts[0] == "projects" and parts[2] == "entities":
+            project_id, entity_type, entity_id = parts[1], parts[3], parts[4]
+            self._require_contract(entity_type)
+            if method == "GET":
+                return 200, self.store.get_entity(project_id, entity_type, entity_id)
+            if method == "PUT":
+                payload = self._json_body(body)
+                self._validate(entity_type, payload)
+                return 200, self.store.update_entity(project_id, entity_type, entity_id, payload)
+            if method == "DELETE":
+                return 200, self.store.delete_entity(project_id, entity_type, entity_id)
+            raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET, PUT or DELETE")
+
+        raise HttpError(404, "NOT_FOUND", "unknown path")
+
+    # ---------- 人工确认点 ----------
+    def _confirm_gap(self, project_id, body):
+        gap_id = str(body.get("gapId") or "").strip()
+        decision = str(body.get("decision") or "").strip()
+        note = str(body.get("note") or "").strip()[:500]
+        if not gap_id or decision not in ("approve", "reject"):
+            raise HttpError(400, "BAD_JSON", "need gapId and decision=approve|reject")
+        gap = self.store.get_entity(project_id, "gap", gap_id)
+        payload = dict(gap["payload"])
+        payload["status"] = "approved" if decision == "approve" else "rejected"
+        if note:
+            payload["notes"] = ((payload.get("notes") or "") + "\n[人工确认] " + note).strip()[:2000]
+        self._validate("gap", payload)
+        updated = self.store.update_entity(project_id, "gap", gap_id, payload)
+        confirmation = {"at": utc_now(), "by": "user:workbench", "decision": decision, "note": note}
+        self.store.audit_event(project_id, "confirmation.gap",
+                               {"gapId": gap_id, "status": payload["status"], "note": note})
+        return {"gapId": gap_id, "status": payload["status"], "gap": updated,
+                "confirmation": confirmation}
+
+    def _confirm_decision(self, project_id, body):
+        decision_id = str(body.get("decisionId") or "").strip()
+        verdict = str(body.get("verdict") or "").strip()
+        note = str(body.get("note") or "").strip()[:500]
+        if not decision_id or verdict not in ("proceed", "revise", "augment", "stop"):
+            raise HttpError(400, "BAD_JSON",
+                            "need decisionId and verdict=proceed|revise|augment|stop")
+        decision = self.store.get_entity(project_id, "decision", decision_id)
+        payload = dict(decision["payload"])
+        experiment_state = None
+        experiment_id = payload.get("experimentId")
+        if verdict == "proceed":
+            if not experiment_id:
+                raise HttpError(409, "CONFLICT", "决策未绑定实验，不能确认继续写作")
+            experiment = self.store.get_entity(project_id, "experiment", experiment_id)
+            experiment_state = (experiment["payload"].get("result") or {}).get("state")
+            if experiment_state == "not-run":
+                raise HttpError(409, "CONFLICT",
+                                "实验 %s 未执行（not-run），不能确认继续写作；先授权并运行最小实验"
+                                % experiment_id)
+        payload["verdict"] = verdict
+        approvals = list(payload.get("approvals") or [])
+        scope = "人工确认继续写作" if verdict == "proceed" else "人工确认：" + verdict
+        if note:
+            scope += "；" + note
+        approvals.append({"by": "user:workbench", "at": utc_now(), "scope": scope[:500]})
+        payload["approvals"] = approvals
+        self._validate("decision", payload)
+        updated = self.store.update_entity(project_id, "decision", decision_id, payload)
+        self.store.audit_event(project_id, "confirmation.decision",
+                               {"decisionId": decision_id, "verdict": verdict,
+                                "experimentState": experiment_state, "note": note})
+        return {"decisionId": decision_id, "verdict": verdict, "experimentState": experiment_state,
+                "decision": updated}
+
+    def _export_handoff(self, project_id, body):
+        decision_id = str(body.get("decisionId") or "").strip() or None
+        try:
+            bundle = build_handoff(self.store, project_id, decision_id)
+        except HandoffError as exc:
+            raise HttpError(409, "CONFLICT", str(exc)) from exc
+        path = write_handoff(self.store, project_id, bundle)
+        self.store.audit_event(project_id, "handoff.export",
+                               {"decisionId": bundle["decision"]["id"], "path": str(path),
+                                "bundleSha256": bundle["bundleSha256"]})
+        return {"path": str(path), "decisionId": bundle["decision"]["id"],
+                "bundleSha256": bundle["bundleSha256"], "checks": bundle["checks"],
+                "caveats": bundle["caveats"]}
+
+    def _generate_outline(self, project_id, body):
+        decision_id = str(body.get("decisionId") or "").strip() or None
+        try:
+            outline = build_outline(self.store, project_id, decision_id)
+        except (HandoffError, OutlineError) as exc:
+            raise HttpError(409, "CONFLICT", str(exc)) from exc
+        md_path, json_path = write_outline(self.store, project_id, outline)
+        self.store.audit_event(project_id, "outline.generate",
+                               {"decisionId": outline.get("decisionId"),
+                                "path": str(md_path), "jsonPath": str(json_path),
+                                "outlineSha256": outline.get("outlineSha256"),
+                                "counts": outline.get("counts")})
+        return {"path": str(md_path), "jsonPath": str(json_path),
+                "decisionId": outline.get("decisionId"),
+                "outlineSha256": outline.get("outlineSha256"),
+                "counts": outline.get("counts"), "caveats": outline.get("caveats")}
+
+    # ---------- 辅助 ----------
+    def _require_contract(self, entity_type):
+        try:
+            self.contracts.require(entity_type)
+        except KeyError as exc:
+            raise HttpError(404, "NOT_FOUND", "unknown entity type: " + entity_type) from exc
+
+    def _json_body(self, body):
+        if not body:
+            raise HttpError(400, "BAD_JSON", "request body is required")
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise HttpError(400, "BAD_JSON", "invalid JSON body") from exc
+        if not isinstance(payload, dict):
+            raise HttpError(400, "BAD_JSON", "JSON body must be an object")
+        return payload
+
+    def _validate(self, entity_type, payload):
+        errors = self.contracts.validate(entity_type, payload)
+        if errors:
+            raise HttpError(422, "SCHEMA_INVALID",
+                            "%s payload violates %s contract" % (entity_type, entity_type), errors)

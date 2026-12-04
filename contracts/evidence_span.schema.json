@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "evidence_span（证据片段）",
+  "description": "主张在原文或日志中的可定位片段；sourceSha256 绑定被引材料字节。",
+  "type": "object",
+  "required": ["claimId", "locator", "quote", "sourceSha256"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "claimId": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "locator": {
+      "type": "object",
+      "properties": {
+        "page": {"type": "integer", "minimum": 1, "maximum": 100000},
+        "section": {"type": "string", "maxLength": 300},
+        "paragraph": {"type": "string", "maxLength": 100},
+        "figure": {"type": "string", "maxLength": 100},
+        "table": {"type": "string", "maxLength": 100},
+        "logLine": {"type": "integer", "minimum": 1},
+        "timestamp": {"type": "string", "maxLength": 100}
+      },
+      "additionalProperties": false
+    },
+    "quote": {"type": "string", "minLength": 1, "maxLength": 4000},
+    "sourceSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "verified": {"type": "boolean"},
+    "verifier": {"type": "string", "maxLength": 200},
+    "notes": {"type": "string", "maxLength": 1000}
+  },
+  "additionalProperties": false
+}

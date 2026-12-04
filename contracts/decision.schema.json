@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "decision（推进决策）",
+  "description": "研究者与系统对候选的工程判断：继续写作、改题、补实验或停止。",
+  "type": "object",
+  "required": ["candidateId", "verdict", "rationale"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "candidateId": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "experimentId": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "verdict": {"enum": ["proceed", "revise", "augment", "stop"]},
+    "rationale": {"type": "string", "minLength": 1, "maxLength": 3000},
+    "approvals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["by", "at", "scope"],
+        "properties": {
+          "by": {"type": "string", "maxLength": 200},
+          "at": {"type": "string", "format": "date-time"},
+          "scope": {"type": "string", "maxLength": 500}
+        },
+        "additionalProperties": false
+      }
+    },
+    "nextActions": {"type": "array", "items": {"type": "string", "maxLength": 500}},
+    "ccfAssessment": {
+      "type": "object",
+      "properties": {
+        "rank": {"enum": ["A", "B", "C", "none", "unknown"]},
+        "venues": {"type": "array", "items": {"type": "string", "maxLength": 300}},
+        "shortfalls": {"type": "array", "items": {"type": "string", "maxLength": 500}}
+      },
+      "additionalProperties": false
+    },
+    "notes": {"type": "string", "maxLength": 2000}
+  },
+  "additionalProperties": false
+}

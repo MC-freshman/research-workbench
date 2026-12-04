@@ -1,0 +1,42 @@
+{
+  "schema": "ccf-catalog/v1",
+  "id": "ccf-7th-2026",
+  "version": "2026-03-31",
+  "title": "CCF 推荐国际学术会议和期刊目录（第七版）· 种子子集",
+  "officialUrl": "https://www.ccf.org.cn/Academic_Evaluation/By_category/",
+  "publishedAt": "2026-03-31",
+  "fullPaperOnly": true,
+  "fullPaperOnlyNote": "会议论文仅计 Full paper / Regular paper；Short paper、Demo、Technical Brief、Summary、Findings 与 Workshop 不计入目录范围。",
+  "completeness": "seed",
+  "completenessNote": "本文件只覆盖安全、软件工程与人工智能方向的少量 A/B 类 venue，用于 M1 骨架与验收，不是第七版全量目录。正式筛选前必须从官方页面逐条导入并复核；在 completeness=seed 期间，系统对任何候选都应标注 catalog-incomplete，且不得把未登记 venue 推断为 A/B。",
+  "areas": [
+    "网络与信息安全",
+    "软件工程/系统软件/程序设计语言",
+    "人工智能"
+  ],
+  "venues": [
+    {"name": "IEEE Symposium on Security and Privacy", "short": "S&P", "area": "网络与信息安全", "type": "conference", "rank": "A"},
+    {"name": "ACM Conference on Computer and Communications Security", "short": "CCS", "area": "网络与信息安全", "type": "conference", "rank": "A"},
+    {"name": "USENIX Security Symposium", "short": "USENIX Security", "area": "网络与信息安全", "type": "conference", "rank": "A"},
+    {"name": "Network and Distributed System Security Symposium", "short": "NDSS", "area": "网络与信息安全", "type": "conference", "rank": "A"},
+    {"name": "IEEE Transactions on Dependable and Secure Computing", "short": "TDSC", "area": "网络与信息安全", "type": "journal", "rank": "A"},
+    {"name": "IEEE Transactions on Information Forensics and Security", "short": "TIFS", "area": "网络与信息安全", "type": "journal", "rank": "A"},
+    {"name": "Annual Computer Security Applications Conference", "short": "ACSAC", "area": "网络与信息安全", "type": "conference", "rank": "B"},
+    {"name": "European Symposium on Research in Computer Security", "short": "ESORICS", "area": "网络与信息安全", "type": "conference", "rank": "B"},
+    {"name": "Privacy Enhancing Technologies Symposium", "short": "PETS", "area": "网络与信息安全", "type": "conference", "rank": "B"},
+    {"name": "ACM ASIA Conference on Computer and Communications Security", "short": "AsiaCCS", "area": "网络与信息安全", "type": "conference", "rank": "B"},
+    {"name": "IEEE European Symposium on Security and Privacy", "short": "EuroS&P", "area": "网络与信息安全", "type": "conference", "rank": "B"},
+    {"name": "International Conference on Software Engineering", "short": "ICSE", "area": "软件工程/系统软件/程序设计语言", "type": "conference", "rank": "A"},
+    {"name": "ACM Joint European Software Engineering Conference and Symposium on the Foundations of Software Engineering", "short": "ESEC/FSE", "area": "软件工程/系统软件/程序设计语言", "type": "conference", "rank": "A"},
+    {"name": "IEEE/ACM International Conference on Automated Software Engineering", "short": "ASE", "area": "软件工程/系统软件/程序设计语言", "type": "conference", "rank": "A"},
+    {"name": "USENIX Symposium on Operating Systems Design and Implementation", "short": "OSDI", "area": "软件工程/系统软件/程序设计语言", "type": "conference", "rank": "A"},
+    {"name": "ACM Symposium on Operating Systems Principles", "short": "SOSP", "area": "软件工程/系统软件/程序设计语言", "type": "conference", "rank": "A"},
+    {"name": "Conference on Neural Information Processing Systems", "short": "NeurIPS", "area": "人工智能", "type": "conference", "rank": "A"},
+    {"name": "International Conference on Machine Learning", "short": "ICML", "area": "人工智能", "type": "conference", "rank": "A"},
+    {"name": "AAAI Conference on Artificial Intelligence", "short": "AAAI", "area": "人工智能", "type": "conference", "rank": "A"},
+    {"name": "Annual Meeting of the Association for Computational Linguistics", "short": "ACL", "area": "人工智能", "type": "conference", "rank": "A"},
+    {"name": "Conference on Empirical Methods in Natural Language Processing", "short": "EMNLP", "area": "人工智能", "type": "conference", "rank": "B"}
+  ],
+  "unknownPolicy": "not-listed",
+  "unknownPolicyNote": "未登记 venue 一律返回 unknown；不得按会议名相似度推断等级。"
+}

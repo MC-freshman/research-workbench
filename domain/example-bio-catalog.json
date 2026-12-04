@@ -1,0 +1,14 @@
+{
+  "id": "biomed-template-catalog",
+  "version": "2026-12-03",
+  "fullPaperOnly": true,
+  "completeness": "seed",
+  "unknownPolicy": "not-listed",
+  "fullPaperOnlyNote": "模板只接受正式长文/期刊论文；未登记 venue 一律 unknown。",
+  "venues": [
+    {"name": "Journal of Example Microbiology", "short": "JEM", "rank": "B",
+     "area": "microbiology", "type": "journal"},
+    {"name": "Example Conference on Infectious Disease", "short": "ECID", "rank": "C",
+     "area": "infectious disease", "type": "conference"}
+  ]
+}

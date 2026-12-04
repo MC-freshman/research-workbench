@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gap（研究空白）",
+  "description": "覆盖矩阵上的一个空白/部分占有/冲突区域；必须带检索边界与置信度。",
+  "type": "object",
+  "required": ["statement", "regionType", "confidence", "searchBoundary", "scores", "status"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "statement": {"type": "string", "minLength": 1, "maxLength": 2000},
+    "regionType": {"enum": ["uncovered", "partially-covered", "conflicting-evidence", "context-gap", "measurement-gap", "not-detected"]},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "searchBoundary": {
+      "type": "object",
+      "required": ["queries", "databases", "accessedAt"],
+      "properties": {
+        "queries": {"type": "array", "minItems": 1, "items": {"type": "string", "maxLength": 500}},
+        "databases": {"type": "array", "minItems": 1, "items": {"type": "string", "maxLength": 100}},
+        "accessedAt": {"type": "string", "format": "date-time"},
+        "unvisited": {"type": "array", "items": {"type": "string", "maxLength": 300}}
+      },
+      "additionalProperties": false
+    },
+    "representativeWorkIds": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"}},
+    "counterexampleIds": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"}},
+    "scores": {
+      "type": "object",
+      "required": ["novelty", "feasibility", "impact", "evidenceStrength"],
+      "properties": {
+        "novelty": {"type": "number", "minimum": 0, "maximum": 1},
+        "feasibility": {"type": "number", "minimum": 0, "maximum": 1},
+        "impact": {"type": "number", "minimum": 0, "maximum": 1},
+        "evidenceStrength": {"type": "number", "minimum": 0, "maximum": 1}
+      },
+      "additionalProperties": false
+    },
+    "priority": {"type": "number", "minimum": 0, "maximum": 100},
+    "status": {"enum": ["candidate", "screened", "approved", "rejected"]},
+    "notes": {"type": "string", "maxLength": 2000}
+  },
+  "additionalProperties": false
+}

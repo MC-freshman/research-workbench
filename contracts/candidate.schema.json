@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "candidate（候选研究点）",
+  "description": "从空白区域生成的可证伪候选；带最近邻、贡献类型与 CCF 承载力目标。",
+  "type": "object",
+  "required": ["gapId", "problemStatement", "contributionType", "falsifiableHypothesis", "successCriteria", "failureCriteria", "ccfTarget", "status"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "gapId": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "problemStatement": {"type": "string", "minLength": 1, "maxLength": 2000},
+    "nearestNeighborIds": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"}},
+    "contributionType": {"enum": ["theory", "method", "data", "system", "empirical"]},
+    "falsifiableHypothesis": {"type": "string", "minLength": 1, "maxLength": 2000},
+    "successCriteria": {"type": "array", "minItems": 1, "items": {"type": "string", "maxLength": 500}},
+    "failureCriteria": {"type": "array", "minItems": 1, "items": {"type": "string", "maxLength": 500}},
+    "ccfTarget": {
+      "type": "object",
+      "required": ["minRank", "venues", "rationale", "catalogId", "catalogVersion"],
+      "properties": {
+        "minRank": {"enum": ["B", "A"]},
+        "venues": {"type": "array", "minItems": 1, "items": {"type": "string", "maxLength": 300}},
+        "rationale": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "catalogId": {"type": "string", "maxLength": 100},
+        "catalogVersion": {"type": "string", "maxLength": 40}
+      },
+      "additionalProperties": false
+    },
+    "risks": {"type": "array", "items": {"type": "string", "maxLength": 500}},
+    "status": {"enum": ["draft", "screened", "approved", "rejected"]},
+    "notes": {"type": "string", "maxLength": 2000}
+  },
+  "additionalProperties": false
+}

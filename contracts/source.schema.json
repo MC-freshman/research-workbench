@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "source（证据来源）",
+  "description": "一条可溯源的证据来源：书目、生产环境、标准、专利、代码、数据集或本地文档。",
+  "type": "object",
+  "required": ["kind", "title", "retrievedAt"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "kind": {"enum": ["bibliographic", "production", "standard", "patent", "code", "dataset", "local-document"]},
+    "title": {"type": "string", "minLength": 1, "maxLength": 500},
+    "url": {"type": "string", "pattern": "^https?://"},
+    "doi": {"type": "string", "minLength": 3, "maxLength": 200},
+    "publisher": {"type": "string", "maxLength": 200},
+    "year": {"type": "integer", "minimum": 1900, "maximum": 2100},
+    "retrievedAt": {"type": "string", "format": "date-time"},
+    "access": {"enum": ["open", "restricted", "metadata-only"]},
+    "trustTier": {"enum": ["peer-reviewed-a", "peer-reviewed-b", "peer-reviewed-other", "preprint", "production", "vendor", "patent", "code", "unknown"]},
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "collector": {"type": "string", "maxLength": 200},
+        "query": {"type": "string", "maxLength": 1000},
+        "window": {"type": "string", "maxLength": 200}
+      },
+      "additionalProperties": false
+    },
+    "notes": {"type": "string", "maxLength": 2000}
+  },
+  "additionalProperties": false
+}

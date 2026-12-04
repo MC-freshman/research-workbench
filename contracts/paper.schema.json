@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "paper（论文）",
+  "description": "一篇论文或其元数据；严格区分全文已解析与仅元数据/摘要。",
+  "type": "object",
+  "required": ["title", "sourceId", "ccfRank", "paperType", "fullTextStatus", "peerReviewed"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "sourceId": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 500},
+    "authors": {"type": "array", "items": {"type": "string", "maxLength": 200}},
+    "venue": {"type": "string", "maxLength": 300},
+    "year": {"type": "integer", "minimum": 1900, "maximum": 2100},
+    "doi": {"type": "string", "maxLength": 200},
+    "url": {"type": "string", "pattern": "^https?://"},
+    "ccfRank": {"enum": ["A", "B", "C", "none", "unknown"]},
+    "ccfCatalogId": {"type": "string", "maxLength": 100},
+    "ccfCatalogVersion": {"type": "string", "maxLength": 40},
+    "paperType": {"enum": ["full", "short", "demo", "findings", "workshop", "unknown"]},
+    "peerReviewed": {"type": "boolean"},
+    "fullTextStatus": {"enum": ["parsed", "metadata-only", "missing"]},
+    "abstract": {"type": "string", "maxLength": 4000},
+    "keywords": {"type": "array", "items": {"type": "string", "maxLength": 100}},
+    "codeUrl": {"type": "string", "pattern": "^https?://"},
+    "dataUrl": {"type": "string", "pattern": "^https?://"},
+    "retracted": {"type": "boolean"},
+    "notes": {"type": "string", "maxLength": 2000}
+  },
+  "additionalProperties": false
+}

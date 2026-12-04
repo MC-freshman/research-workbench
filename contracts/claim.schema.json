@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "claim（主张）",
+  "description": "从论文或生产证据中抽取的一条可核验主张；必须绑定到证据片段。",
+  "type": "object",
+  "required": ["paperId", "text", "kind", "status"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "paperId": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+    "text": {"type": "string", "minLength": 1, "maxLength": 2000},
+    "kind": {"enum": ["problem", "method", "hypothesis", "result", "limitation", "definition"]},
+    "status": {"enum": ["supported", "contested", "unsupported", "unverified"]},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "spanIds": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"}},
+    "tags": {"type": "array", "items": {"type": "string", "maxLength": 100}},
+    "notes": {"type": "string", "maxLength": 2000}
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,301 @@
+"""阶段二编排：候选 → 多源最近邻 → 差异表 → 对抗反证 → CCF 评估 → 实验计划 → 受限执行 → 决策 → 报告。"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import neighbors as neighbor_search
+from .adversarial import red_team
+from .candidates import build_candidate
+from .ccf import assess_ccf
+from .contracts import ContractSet
+from .diff import build_diff_table
+from .domain import DomainProfile
+from .experiment_design import design_experiment
+from .llm import ChatClient
+from .runner import ISOLATION, PERMISSIONS, run_experiment
+from .store import ProjectStore
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class Stage2Error(Exception):
+    pass
+
+
+def _now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _ts():
+    return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+
+
+def _add_usage(total, usage):
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        total[key] = total.get(key, 0) + int((usage or {}).get(key) or 0)
+
+
+def _check(contracts, entity_type, payload):
+    errors = contracts.validate(entity_type, payload)
+    if errors:
+        raise Stage2Error("%s payload violates contract: %s" % (entity_type, errors[:3]))
+
+
+def _search_query_from(candidate):
+    notes = (candidate.get("payload") or candidate).get("notes") or ""
+    match = re.search(r"searchQuery:\s*(.+)", notes)
+    if match:
+        return match.group(1).strip()[:200]
+    return ((candidate.get("payload") or candidate).get("problemStatement") or "")[:200]
+
+
+def _decision(candidate, experiment, redteam, ccf):
+    high = [item for item in (redteam.get("blocking") or []) if item.get("severity") == "high"]
+    state = (experiment.get("payload") or experiment)["result"]["state"]
+    if high:
+        return "stop", "存在高严重度阻断项：%s" % high[0].get("claim", "")
+    if state == "not-run":
+        return "augment", "最小实验未执行，先补实验再判断"
+    if state in ("failed", "negative"):
+        return "revise", "最小实验%s，需改题或补实验" % ("失败" if state == "failed" else "为阴性")
+    if ccf.get("rank") in ("below-B", "unknown"):
+        return "revise", "CCF 适配为 %s，创新增量或实验强度不足" % ccf.get("rank")
+    return "proceed", "最小实验通过且 provisional 适配达到 B 及以上"
+
+
+def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neighbors=8,
+               authorize=False, experiment_script=None, timeout=120, model=None,
+               data_dir=None, progress=None):
+    progress = progress or (lambda message: None)
+    data_dir = Path(data_dir) if data_dir else ROOT / "projects"
+    contracts = ContractSet(ROOT / "contracts")
+    domain = DomainProfile.load(ROOT / "domain" / "security-agent.json")
+    store = ProjectStore(data_dir, contracts)
+    store.get_project(project_id)
+    client = ChatClient(model=model)
+    catalog = domain.summary()["catalog"]
+    catalog["venues"] = domain.venue_catalog().get("venues", [])
+    usage_total = {}
+
+    if gap_id:
+        gap = store.get_entity(project_id, "gap", gap_id)
+    elif candidate_id:
+        candidate = store.get_entity(project_id, "candidate", candidate_id)
+        gap = store.get_entity(project_id, "gap", candidate["payload"]["gapId"])
+    elif topic:
+        gap_payload = {
+            "statement": topic[:2000],
+            "regionType": "not-detected",
+            "confidence": 0.3,
+            "searchBoundary": {"queries": [topic], "databases": ["openalex", "arxiv", "github", "semanticscholar"],
+                               "accessedAt": _now(), "unvisited": ["nvd"]},
+            "scores": {"novelty": 0.4, "feasibility": 0.5, "impact": 0.4, "evidenceStrength": 0.2},
+            "priority": 40.0,
+            "status": "candidate",
+            "notes": "阶段二直接输入主题；未经阶段一覆盖分析。",
+        }
+        _check(contracts, "gap", gap_payload)
+        gap = store.create_entity(project_id, "gap", gap_payload)
+    else:
+        raise Stage2Error("need --gap, --candidate or --topic")
+
+    if candidate_id:
+        candidate = store.get_entity(project_id, "candidate", candidate_id)
+        search_query = _search_query_from(candidate)
+        progress("复用候选：" + candidate["id"])
+    else:
+        progress("生成候选…")
+        candidate_payload, search_query, usage = build_candidate(client, gap, catalog)
+        candidate_payload["gapId"] = gap["id"]
+        _check(contracts, "candidate", candidate_payload)
+        candidate = store.create_entity(project_id, "candidate", candidate_payload)
+        _add_usage(usage_total, usage)
+
+    progress("多源最近邻检索：" + search_query)
+    neighbor_result = neighbor_search.find_neighbors(search_query, max_neighbors=max_neighbors)
+    progress("最近邻 %d 条；来源状态：%s" % (
+        len(neighbor_result["neighbors"]),
+        ", ".join("%s=%s" % (row["source"], row["status"]) for row in neighbor_result["sources"])))
+
+    diff, usage = build_diff_table(client, candidate["payload"], neighbor_result["neighbors"])
+    _add_usage(usage_total, usage)
+
+    redteam, usage = red_team(client, candidate["payload"], neighbor_result["neighbors"], diff)
+    _add_usage(usage_total, usage)
+
+    ccf_result, usage = assess_ccf(client, candidate["payload"], diff, redteam, catalog)
+    _add_usage(usage_total, usage)
+
+    design, design_notes, usage = design_experiment(client, candidate["payload"], ccf_result)
+    _add_usage(usage_total, usage)
+
+    sandbox = {"isolation": ISOLATION, "permissions": PERMISSIONS,
+               "authorizedBy": "none", "authorizedAt": _now()}
+    experiment_payload = {
+        "candidateId": candidate["id"],
+        "design": design,
+        "sandbox": sandbox,
+        "result": {"state": "not-run", "summary": "未授权：默认不执行实验"},
+        "notes": design_notes[:2000],
+    }
+    _check(contracts, "experiment", experiment_payload)
+    experiment = store.create_entity(project_id, "experiment", experiment_payload)
+    warnings = []
+    if authorize and experiment_script:
+        progress("收到授权，运行受限实验…")
+        run = run_experiment(data_dir / project_id, experiment_script, True, timeout)
+        experiment_payload["sandbox"] = run["sandbox"]
+        experiment_payload["result"] = {
+            "state": run["state"],
+            "summary": run["summary"],
+            "evidence": run["evidence"],
+            "logsSha256": run.get("logsSha256"),
+        }
+        _check(contracts, "experiment", experiment_payload)
+        experiment = store.update_entity(project_id, "experiment", experiment["id"], experiment_payload)
+        progress("实验结果：%s" % run["state"])
+    elif authorize and not experiment_script:
+        warnings.append("已授权但未提供 --experiment-script，实验保持 not-run")
+    elif experiment_script and not authorize:
+        warnings.append("提供了脚本但未授权，实验保持 not-run")
+
+    verdict, rationale = _decision(candidate, experiment, redteam, ccf_result)
+    approvals = ([{"by": "user:cli", "at": _now(), "scope": "stage2 experiment authorization"}]
+                 if authorize else [])
+    decision_payload = {
+        "candidateId": candidate["id"],
+        "experimentId": experiment["id"],
+        "verdict": verdict,
+        "rationale": rationale,
+        "approvals": approvals,
+        "nextActions": [rationale],
+        "ccfAssessment": {"rank": ccf_result["rank"], "venues": ccf_result["venues"],
+                          "shortfalls": ccf_result["shortfalls"]},
+    }
+    _check(contracts, "decision", decision_payload)
+    decision = store.create_entity(project_id, "decision", decision_payload)
+    candidate_payload = dict(candidate["payload"])
+    candidate_payload["status"] = ("approved" if verdict == "proceed"
+                                   else "rejected" if verdict == "stop" else "screened")
+    candidate_payload["nearestNeighborIds"] = []
+    _check(contracts, "candidate", candidate_payload)
+    candidate = store.update_entity(project_id, "candidate", candidate["id"], candidate_payload)
+
+    summary = {
+        "stage": "stage2",
+        "projectId": project_id,
+        "gapId": gap["id"],
+        "candidateId": candidate["id"],
+        "experimentId": experiment["id"],
+        "decisionId": decision["id"],
+        "searchQuery": search_query,
+        "sources": neighbor_result["sources"],
+        "neighbors": neighbor_result["neighbors"],
+        "insufficientNeighbors": neighbor_result["insufficient"],
+        "diff": diff,
+        "redteam": redteam,
+        "ccf": ccf_result,
+        "experiment": {"id": experiment["id"], "design": design,
+                       "sandbox": experiment["payload"]["sandbox"],
+                       "result": experiment["payload"]["result"]},
+        "decision": {"id": decision["id"], "verdict": verdict, "rationale": rationale},
+        "usage": usage_total,
+        "warnings": warnings,
+        "caveats": [
+            "Semantic Scholar 当前状态见 sources；不可用时不参与结论",
+            "NVD 未接入，生产漏洞证据缺失",
+            "受限执行器为 local-restricted-process(not-a-security-boundary)，未运行不可信代码",
+            "CCF 目录为 %s，评估为 provisional" % catalog.get("completeness"),
+            "阶段二结论不能替代完整论文实验与同行评审",
+        ],
+    }
+    report = _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
+                              ccf_result, experiment, decision, warnings, catalog, usage_total)
+    reports_dir = data_dir / project_id / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    name = "stage2-%s.md" % _ts()
+    report_path = reports_dir / name
+    report_path.write_text(report, encoding="utf-8", newline="\n")
+    summary["reportPath"] = str(report_path)
+    (reports_dir / name.replace(".md", ".json")).write_text(
+        json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    return summary
+
+
+def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam, ccf_result,
+                     experiment, decision, warnings, catalog, usage):
+    lines = [
+        "# 阶段二报告：候选可行性验证",
+        "",
+        "> 项目：%s；候选：%s；实验：%s；决策：%s" % (
+            project_id, candidate["id"], experiment["id"], decision["id"]),
+        "> CCF 目录：%s（%s，%s）" % (catalog.get("id"), catalog.get("version"), catalog.get("completeness")),
+        "> 本报告为工程判断，不替代完整实验与同行评审。",
+        "",
+        "## 候选",
+        "",
+        "- 问题：%s" % candidate["payload"]["problemStatement"],
+        "- 假设：%s" % candidate["payload"]["falsifiableHypothesis"],
+        "- 贡献类型：%s；CCF 目标：%s" % (
+            candidate["payload"]["contributionType"], candidate["payload"]["ccfTarget"]["minRank"]),
+        "",
+        "## 多源检索",
+        "",
+        "| 来源 | 状态 | 说明 |",
+        "| --- | --- | --- |",
+    ]
+    for row in neighbor_result["sources"]:
+        lines.append("| %s | %s | %s |" % (row.get("source"), row.get("status"),
+                                           (row.get("error") or "")[:120]))
+    lines += ["", "检索式：`%s`；邻居 %d 条%s" % (
+        neighbor_result["query"], len(neighbor_result["neighbors"]),
+        "（insufficient-neighbors）" if neighbor_result["insufficient"] else ""), ""]
+    lines += ["## 最近邻差异表", "",
+              "| ID | 标题 | 来源 | 年份 | 风险 | 差异 |",
+              "| --- | --- | --- | --- | --- | --- |"]
+    for row in diff["rows"]:
+        lines.append("| %s | %s | %s | %s | %s | %s |" % (
+            row["neighborId"], (row["title"] or "")[:80].replace("|", "/"),
+            row["source"], row["year"] or "", row["risk"], (row["difference"] or "")[:100].replace("|", "/")))
+    lines += ["", "整体撞题风险：%s；%s" % (diff.get("overallRisk"), diff.get("summary")), ""]
+    lines += ["## 对抗反证", ""]
+    if redteam["blocking"]:
+        for item in redteam["blocking"]:
+            lines.append("- [%s] %s（%s）" % (item["severity"], item["claim"], item["whyItBlocks"]))
+    else:
+        lines.append("- 无高/中/低阻断项。")
+    if redteam["overclaims"]:
+        lines.append("- 过度主张：%s" % "；".join(item["claim"] for item in redteam["overclaims"]))
+    if redteam.get("demoted"):
+        lines.append("- 已降级（缺证据不构成阻断）：%s" % "；".join(
+            item["claim"] for item in redteam["demoted"]))
+    lines += ["- 已检查维度：%s" % "、".join(redteam["checkedDimensions"]), ""]
+    lines += ["## CCF 适配（provisional）", "",
+              "- 等级：%s（provisional=true，目录 %s）" % (ccf_result["rank"], ccf_result["catalogVersion"]),
+              "- 目标 venue：%s" % "、".join(ccf_result["venues"]),
+              "- 理由：%s" % ccf_result["rationale"],
+              "- 短板：%s" % "；".join(ccf_result["shortfalls"]), ""]
+    lines += ["## 最小实验", "",
+              "- 基线：%s" % experiment["payload"]["design"]["baseline"],
+              "- 处理：%s" % experiment["payload"]["design"]["treatment"],
+              "- 指标：%s" % "、".join(experiment["payload"]["design"]["metrics"]),
+              "- 停止规则：%s" % experiment["payload"]["design"]["stoppingRule"],
+              "- 结果：%s（%s）" % (experiment["payload"]["result"]["state"],
+                                  experiment["payload"]["result"]["summary"]),
+              "- 隔离：%s" % experiment["payload"]["sandbox"]["isolation"], ""]
+    lines += ["## 决策", "",
+              "- 结论：%s" % decision["payload"]["verdict"],
+              "- 理由：%s" % decision["payload"]["rationale"], ""]
+    lines += ["## 限制与未做", "",
+              "- 受限执行器为 local-restricted-process(not-a-security-boundary)，不是安全沙箱。",
+              "- CCF 评估为 provisional；目录不完整时不宣称达到 CCF-A/B。",
+              "- 未接入 NVD；Semantic Scholar 状态见上表。",
+              "- 阶段二不替代完整论文实验、统计检验与同行评审。",
+              "- token 用量：%s" % json.dumps(usage, ensure_ascii=False)]
+    if warnings:
+        lines += ["", "## 警告", ""] + ["- " + item for item in warnings]
+    lines.append("")
+    return "\n".join(lines)
