@@ -11,8 +11,9 @@ SYSTEM = """你是严谨的科研查重审查员。只输出 JSON，不输出解
 1. rows 必须覆盖每个 neighborId，不得遗漏；无法判断时 risk 用 medium 并在 evidence 说明原因。
 2. difference 用中文说明“候选与它到底差在哪”，不超过 200 字。
 3. risk 只能是 high / medium / low：high=核心问题与方法高度重合；medium=部分重合；low=仅主题相关。
-4. evidence 用中文写判断依据（标题/摘要中的具体线索）。
+4. evidence 用中文写判断依据（标题/摘要中的具体线索）；有 fulltext 时优先引用全文贡献。
 5. overallRisk 与 summary 用中文概括整体撞题情况。
+6. 有 fulltext 的条目按全文贡献比较；没有 fulltext 的只能按摘要比较，不得假装看过全文。
 输出格式：{"rows":[{"neighborId":"nb-01","difference":"...","risk":"medium","evidence":"..."}],
 "overallRisk":"medium","summary":"..."}"""
 
@@ -21,15 +22,23 @@ class DiffError(Exception):
     pass
 
 
-def build_diff_table(client, candidate, neighbors):
-    digest = [{
-        "neighborId": item.get("neighborId"),
-        "title": item.get("title"),
-        "year": item.get("year"),
-        "venue": item.get("venue"),
-        "source": item.get("source"),
-        "abstract": (item.get("abstract") or "")[:400],
-    } for item in neighbors]
+def build_diff_table(client, candidate, neighbors, fulltext=None, compare_limit=3):
+    fulltext = fulltext or {}
+    allowed = list(fulltext)[:max(0, int(compare_limit))]
+    digest = []
+    for item in neighbors:
+        neighbor_id = item.get("neighborId")
+        text = str(fulltext.get(neighbor_id) or "") if neighbor_id in allowed else ""
+        digest.append({
+            "neighborId": neighbor_id,
+            "title": item.get("title"),
+            "year": item.get("year"),
+            "venue": item.get("venue"),
+            "source": item.get("source"),
+            "abstract": (item.get("abstract") or "")[:400],
+            "compareLevel": "fulltext" if text else "abstract-only",
+            "fulltext": text[:1200],
+        })
     user = json.dumps({
         "candidate": {
             "problemStatement": candidate.get("problemStatement"),
@@ -50,7 +59,8 @@ def build_diff_table(client, candidate, neighbors):
         risk = str(raw.get("risk") or "").strip()
         if risk not in RISKS:
             risk = "medium"
-        compare_level = str(neighbor.get("compareLevel") or COMPARE_LEVEL)
+        compare_level = "fulltext" if neighbor.get("neighborId") in allowed and \
+            fulltext.get(neighbor.get("neighborId")) else COMPARE_LEVEL
         if compare_level == "abstract-only" and risk == "low":
             # 只有标题/摘要可比较时，“仅主题相关”不足以判为低风险
             risk = "medium"
@@ -69,12 +79,20 @@ def build_diff_table(client, candidate, neighbors):
     overall = str((payload or {}).get("overallRisk") or "medium")[:20]
     if overall not in RISKS:
         overall = "medium"
-    if COMPARE_LEVEL == "abstract-only" and overall == "low":
+    levels = {row["compareLevel"] for row in rows}
+    has_abstract = not levels or "abstract-only" in levels
+    if has_abstract and overall == "low":
         overall = "medium"
+    if levels == {"fulltext"}:
+        level = "fulltext"
+    elif levels == {"abstract-only"}:
+        level = "abstract-only"
+    else:
+        level = "mixed"
     return {
         "rows": rows,
         "overallRisk": overall,
-        "compareLevel": COMPARE_LEVEL,
+        "compareLevel": level,
         "raisedCount": raised,
         "summary": str((payload or {}).get("summary") or "")[:1000],
     }, usage

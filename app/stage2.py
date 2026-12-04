@@ -61,6 +61,65 @@ def _search_query_from(candidate):
     return ((candidate.get("payload") or candidate).get("problemStatement") or "")[:200]
 
 
+def _normalize_title(value):
+    return re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", str(value or "").lower())
+
+
+def _paper_digest(paper, claims):
+    payload = paper.get("payload") or {}
+    lines = ["标题：%s" % (payload.get("title") or ""),
+             "年份/来源：%s / %s" % (payload.get("year") or "", payload.get("venue") or "")]
+    for kind, label in (("method", "方法主张"), ("result", "结果主张"),
+                        ("limitation", "局限"), ("hypothesis", "假设")):
+        texts = [str((claim.get("payload") or {}).get("text") or "")
+                 for claim in claims if (claim.get("payload") or {}).get("kind") == kind]
+        texts = [text for text in texts if text]
+        if texts:
+            lines.append("%s：%s" % (label, "；".join(texts[:6])))
+    abstract = str(payload.get("abstract") or "")
+    if abstract and len(lines) < 4:
+        lines.append("摘要：%s" % abstract[:400])
+    return "\n".join(lines)[:1200]
+
+
+def _fulltext_digests(store, project_id, neighbors, limit=3):
+    """把已解析论文的主张压成全文摘要，最多匹配 limit 条最近邻。"""
+    try:
+        papers = store.list_entities(project_id, "paper", limit=500)
+        claims = store.list_entities(project_id, "claim", limit=500)
+    except Exception:  # noqa: BLE001 - 证据库读不到时退回纯摘要比较
+        return {}
+    by_paper = {}
+    for claim in claims:
+        by_paper.setdefault((claim.get("payload") or {}).get("paperId"), []).append(claim)
+    result = {}
+    for neighbor in neighbors:
+        if len(result) >= max(0, int(limit)):
+            break
+        neighbor_id = neighbor.get("neighborId")
+        title = _normalize_title(neighbor.get("title"))
+        doi = str(neighbor.get("doi") or "").lower()
+        url = str(neighbor.get("url") or "")
+        for paper in papers:
+            payload = paper.get("payload") or {}
+            if payload.get("fullTextStatus") != "parsed":
+                continue
+            same_doi = doi and str(payload.get("doi") or "").lower() == doi
+            same_url = url and str(payload.get("url") or "") == url
+            paper_title = _normalize_title(payload.get("title"))
+            same_title = title and paper_title and (
+                title == paper_title or
+                (min(len(title), len(paper_title)) > 30 and
+                 (title in paper_title or paper_title in title)))
+            if not (same_doi or same_url or same_title):
+                continue
+            digest = _paper_digest(paper, by_paper.get(paper["id"]) or [])
+            if digest.strip():
+                result[neighbor_id] = digest
+            break
+    return result
+
+
 def _decision(candidate, experiment, redteam, ccf):
     high = [item for item in (redteam.get("blocking") or []) if item.get("severity") == "high"]
     state = (experiment.get("payload") or experiment)["result"]["state"]
@@ -77,7 +136,8 @@ def _decision(candidate, experiment, redteam, ccf):
 
 def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neighbors=8,
                authorize=False, experiment_script=None, timeout=120, model=None,
-               data_dir=None, dry_run=False, run_id=None, resume=False, progress=None):
+               data_dir=None, dry_run=False, run_id=None, resume=False,
+               fulltext_compare_limit=3, progress=None):
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -203,10 +263,18 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         len(neighbor_result["neighbors"]),
         ", ".join("%s=%s" % (row["source"], row["status"]) for row in neighbor_result["sources"])))
 
+    fulltext = cp.get("fulltext") or {}
     if cp.get("diff"):
         diff = cp["diff"]
     else:
-        diff, usage = build_diff_table(client_or_create(), candidate["payload"], neighbor_result["neighbors"])
+        fulltext = _fulltext_digests(store, project_id, neighbor_result["neighbors"],
+                                     limit=fulltext_compare_limit)
+        cp["fulltext"] = fulltext
+        if fulltext:
+            progress("全文比较：%d 条（上限 %d）" % (len(fulltext), int(fulltext_compare_limit)))
+        diff, usage = build_diff_table(client_or_create(), candidate["payload"],
+                                       neighbor_result["neighbors"], fulltext=fulltext,
+                                       compare_limit=fulltext_compare_limit)
         _add_usage(usage_total, usage)
         cp["diff"] = diff
         persist()
@@ -316,6 +384,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         "searchQuery": search_query,
         "sources": neighbor_result["sources"],
         "neighbors": neighbor_result["neighbors"],
+        "fulltextCompared": sorted(fulltext),
         "insufficientNeighbors": neighbor_result["insufficient"],
         "diff": diff,
         "redteam": redteam,

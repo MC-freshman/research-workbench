@@ -27,6 +27,8 @@ def main(argv=None):
     parser.add_argument("--experiment-script", default=None)
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--dry-run", action="store_true", help="只写计划，不检索、不建实体")
+    parser.add_argument("--fulltext-compare-limit", type=int, default=3,
+                        help="最多用几篇已解析论文做全文贡献比较")
     parser.add_argument("--run-id", default=None, help="指定运行编号，便于续跑")
     parser.add_argument("--resume", action="store_true", help="从最近未完成的检查点续跑")
     args = parser.parse_args(argv)
@@ -36,6 +38,7 @@ def main(argv=None):
             max_neighbors=args.max_neighbors, authorize=args.authorize_experiment,
             experiment_script=args.experiment_script, timeout=args.timeout,
             model=args.model, data_dir=args.data_dir, dry_run=args.dry_run,
+            fulltext_compare_limit=args.fulltext_compare_limit,
             run_id=args.run_id, resume=args.resume,
             progress=lambda message: print("[stage2] " + message, file=sys.stderr))
     except Exception as exc:  # noqa: BLE001
