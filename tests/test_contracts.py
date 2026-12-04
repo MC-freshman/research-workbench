@@ -105,6 +105,60 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.contracts.validate("note", {})
 
+    def test_local_defs_ref_loads_and_validates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            schema = {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$defs": {
+                    "evidenceRef": {
+                        "type": "object",
+                        "required": ["claimId"],
+                        "properties": {"claimId": {"type": "string", "pattern": "^clm-[a-f0-9]{8}$"}},
+                        "additionalProperties": False,
+                    }
+                },
+                "type": "object",
+                "required": ["evidence"],
+                "properties": {
+                    "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidenceRef"}}
+                },
+                "additionalProperties": False,
+            }
+            Path(tmp, "thing.schema.json").write_text(json.dumps(schema), encoding="utf-8")
+            contracts = ContractSet(tmp)
+            self.assertEqual(contracts.validate("thing", {"evidence": [{"claimId": "clm-1234abcd"}]}), [])
+            errors = contracts.validate("thing", {"evidence": [{"claimId": "bad"}]})
+            self.assertTrue(any(err["rule"] == "pattern" for err in errors))
+            errors = contracts.validate("thing", {"evidence": [{"claimId": "clm-1234abcd", "extra": 1}]})
+            self.assertTrue(any(err["rule"] == "additionalProperties" for err in errors))
+
+    def test_external_ref_rejected_at_load(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = {"$defs": {}, "type": "object",
+                   "properties": {"x": {"$ref": "other.schema.json#/$defs/a"}}}
+            Path(tmp, "thing.schema.json").write_text(json.dumps(bad), encoding="utf-8")
+            with self.assertRaises(ContractError):
+                ContractSet(tmp)
+
+    def test_unknown_defs_rejected_at_load(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = {"$defs": {}, "type": "object",
+                   "properties": {"x": {"$ref": "#/$defs/missing"}}}
+            Path(tmp, "thing.schema.json").write_text(json.dumps(bad), encoding="utf-8")
+            with self.assertRaises(ContractError):
+                ContractSet(tmp)
+
+    def test_cyclic_ref_rejected_at_load(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = {
+                "$defs": {"a": {"$ref": "#/$defs/b"}, "b": {"$ref": "#/$defs/a"}},
+                "type": "object",
+                "properties": {"x": {"$ref": "#/$defs/a"}},
+            }
+            Path(tmp, "thing.schema.json").write_text(json.dumps(bad), encoding="utf-8")
+            with self.assertRaises(ContractError):
+                ContractSet(tmp)
+
 
 if __name__ == "__main__":
     unittest.main()

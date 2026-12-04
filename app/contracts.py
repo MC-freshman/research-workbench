@@ -15,7 +15,10 @@ SUPPORTED_KEYWORDS = {
     "type", "required", "properties", "additionalProperties", "items",
     "enum", "const", "minItems", "maxItems", "minLength", "maxLength",
     "pattern", "minimum", "maximum", "format",
+    "$defs", "$ref",
 }
+
+REF_PREFIX = "#/$defs/"
 
 _DATE_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
 
@@ -60,6 +63,17 @@ def _check_keywords(node, file_name, path):
                 raise ContractError("%s: properties must be an object at %s" % (file_name, path))
             for prop, sub in value.items():
                 _check_keywords(sub, file_name, path + ".properties." + prop)
+        elif key == "$defs":
+            if not isinstance(value, dict):
+                raise ContractError("%s: $defs must be an object at %s" % (file_name, path))
+            for name, sub in value.items():
+                if not isinstance(sub, dict):
+                    raise ContractError("%s: $defs.%s must be an object at %s"
+                                        % (file_name, name, path))
+                _check_keywords(sub, file_name, path + ".$defs." + name)
+        elif key == "$ref":
+            if not isinstance(value, str):
+                raise ContractError("%s: $ref must be a string at %s" % (file_name, path))
         elif key in ("items",):
             if isinstance(value, dict):
                 _check_keywords(value, file_name, path + ".items")
@@ -70,7 +84,54 @@ def _check_keywords(node, file_name, path):
             _check_keywords(value, file_name, path + "." + key)
 
 
-def _validate(schema, value, path, errors):
+def _ref_name(ref, file_name, path):
+    """只接受本地 #/$defs/<name> 引用；外部文件与嵌套指针一律拒绝。"""
+    if not isinstance(ref, str) or not ref.startswith(REF_PREFIX):
+        raise ContractError("%s: only local %s* refs are supported at %s: %r"
+                            % (file_name, REF_PREFIX, path, ref))
+    name = ref[len(REF_PREFIX):]
+    if not name or "/" in name:
+        raise ContractError("%s: invalid $defs ref at %s: %r" % (file_name, path, ref))
+    return name
+
+
+def _check_refs(node, root, file_name, path, stack=()):
+    """加载期校验所有 $ref 可解析，并拒绝外部引用与循环引用。"""
+    if not isinstance(node, dict):
+        return
+    ref = node.get("$ref")
+    if ref is not None:
+        name = _ref_name(ref, file_name, path)
+        definitions = root.get("$defs") if isinstance(root.get("$defs"), dict) else {}
+        if name not in definitions:
+            raise ContractError("%s: unknown $defs %r at %s" % (file_name, name, path))
+        if name in stack:
+            raise ContractError("%s: cyclic $ref %r at %s" % (file_name, name, path))
+        _check_refs(definitions[name], root, file_name, path + ".$ref:" + name, stack + (name,))
+    for key, value in node.items():
+        if key in ("properties", "$defs") and isinstance(value, dict):
+            for name, sub in value.items():
+                _check_refs(sub, root, file_name, path + "." + key + "." + name, stack)
+        elif key in ("items", "additionalProperties") and isinstance(value, dict):
+            _check_refs(value, root, file_name, path + "." + key, stack)
+
+
+def _validate(schema, value, path, errors, root=None, ref_stack=()):
+    if root is None:
+        root = schema
+    if isinstance(schema, dict) and "$ref" in schema:
+        name = _ref_name(schema["$ref"], "<contract>", path)
+        if name in ref_stack:
+            raise ContractError("cyclic $ref %r at %s" % (name, path))
+        definitions = root.get("$defs") if isinstance(root.get("$defs"), dict) else {}
+        target = definitions.get(name)
+        if target is None:
+            raise ContractError("unknown $defs %r at %s" % (name, path))
+        merged = dict(target)
+        for key, extra in schema.items():
+            if key not in ("$ref", "$defs"):
+                merged[key] = extra
+        return _validate(merged, value, path, errors, root, ref_stack + (name,))
     if "const" in schema and value != schema["const"]:
         errors.append({"path": path, "rule": "const", "detail": "must equal %r" % (schema["const"],)})
         return
@@ -103,7 +164,7 @@ def _validate(schema, value, path, errors):
         item_schema = schema.get("items")
         if isinstance(item_schema, dict):
             for index, item in enumerate(value):
-                _validate(item_schema, item, "%s[%d]" % (path, index), errors)
+                _validate(item_schema, item, "%s[%d]" % (path, index), errors, root, ref_stack)
     if isinstance(value, dict):
         for name in schema.get("required") or []:
             if name not in value:
@@ -111,7 +172,7 @@ def _validate(schema, value, path, errors):
         properties = schema.get("properties") or {}
         for name, sub in properties.items():
             if name in value:
-                _validate(sub, value[name], path + "." + name, errors)
+                _validate(sub, value[name], path + "." + name, errors, root, ref_stack)
         extra = [key for key in value if key not in properties]
         allowed = schema.get("additionalProperties", True)
         if allowed is False and extra:
@@ -120,7 +181,7 @@ def _validate(schema, value, path, errors):
                                "detail": "unexpected property %r" % (key,)})
         elif isinstance(allowed, dict):
             for key in extra:
-                _validate(allowed, value[key], path + "." + key, errors)
+                _validate(allowed, value[key], path + "." + key, errors, root, ref_stack)
 
 
 class ContractSet:
@@ -142,6 +203,7 @@ class ContractSet:
             if not isinstance(schema, dict):
                 raise ContractError("%s: schema must be an object" % path.name)
             _check_keywords(schema, path.name, "$")
+            _check_refs(schema, schema, path.name, "$")
             entity_type = path.name[: -len(".schema.json")]
             self._contracts[entity_type] = {
                 "type": entity_type,
