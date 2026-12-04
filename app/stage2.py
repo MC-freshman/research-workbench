@@ -33,6 +33,13 @@ def _ts():
     return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
 
 
+SOURCE_STATUS_CN = {"ok": "可用", "unavailable": "不可用", "skipped": "跳过", "error": "错误"}
+RISK_CN = {"high": "高", "medium": "中", "low": "低"}
+EXPERIMENT_STATE_CN = {"passed": "通过", "failed": "失败", "negative": "负例成立", "not-run": "未运行"}
+VERDICT_CN = {"proceed": "继续写作", "revise": "改题", "augment": "补实验", "stop": "停止"}
+COMPARE_LEVEL_CN = {"abstract-only": "仅摘要"}
+
+
 def _add_usage(total, usage):
     for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
         total[key] = total.get(key, 0) + int((usage or {}).get(key) or 0)
@@ -225,8 +232,29 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
     return summary
 
 
+def _diff_section(diff):
+    lines = ["## 最近邻差异表", "",
+             "| ID | 标题 | 来源 | 年份 | 风险 | 比较层级（compareLevel） | 差异 |",
+             "| --- | --- | --- | --- | --- | --- | --- |"]
+    for row in diff["rows"]:
+        level = row.get("compareLevel") or "abstract-only"
+        lines.append("| %s | %s | %s | %s | %s | %s（%s） | %s |" % (
+            row["neighborId"], (row["title"] or "")[:80].replace("|", "/"),
+            row["source"], row["year"] or "", RISK_CN.get(row["risk"], row["risk"]),
+            COMPARE_LEVEL_CN.get(level, level), level,
+            (row["difference"] or "")[:100].replace("|", "/")))
+    lines += ["", "整体撞题风险：%s；%s" % (
+        RISK_CN.get(diff.get("overallRisk"), diff.get("overallRisk")), diff.get("summary")), ""]
+    lines.append("注：本轮邻居均来自标题/摘要检索，比较层级为 abstract-only，无法排除方法级重合；"
+                 "其中 %d 条原判 low 已按下限提升为 medium。" % int(diff.get("raisedCount") or 0))
+    lines.append("")
+    return lines
+
+
 def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam, ccf_result,
                      experiment, decision, warnings, catalog, usage):
+    experiment_state = experiment["payload"]["result"]["state"]
+    verdict = decision["payload"]["verdict"]
     lines = [
         "# 阶段二报告：候选可行性验证",
         "",
@@ -234,6 +262,15 @@ def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
             project_id, candidate["id"], experiment["id"], decision["id"]),
         "> CCF 目录：%s（%s，%s）" % (catalog.get("id"), catalog.get("version"), catalog.get("completeness")),
         "> 本报告为工程判断，不替代完整实验与同行评审。",
+        "",
+        "## 结论摘要",
+        "",
+        "- 候选问题：%s" % candidate["payload"]["problemStatement"][:160],
+        "- 整体撞题风险：%s（仅摘要比较，无法排除方法级重合）" % (
+            RISK_CN.get(diff.get("overallRisk"), diff.get("overallRisk"))),
+        "- 最小实验：%s" % EXPERIMENT_STATE_CN.get(experiment_state, experiment_state),
+        "- 决策：%s" % VERDICT_CN.get(verdict, verdict),
+        "- CCF 适配：%s（provisional，目录 %s）" % (ccf_result["rank"], catalog.get("completeness")),
         "",
         "## 候选",
         "",
@@ -248,19 +285,19 @@ def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
         "| --- | --- | --- |",
     ]
     for row in neighbor_result["sources"]:
-        lines.append("| %s | %s | %s |" % (row.get("source"), row.get("status"),
-                                           (row.get("error") or "")[:120]))
+        status = row.get("status")
+        lines.append("| %s | %s | %s |" % (
+            row.get("source"), SOURCE_STATUS_CN.get(status, status),
+            (row.get("error") or "")[:120]))
     lines += ["", "检索式：`%s`；邻居 %d 条%s" % (
         neighbor_result["query"], len(neighbor_result["neighbors"]),
-        "（insufficient-neighbors）" if neighbor_result["insufficient"] else ""), ""]
-    lines += ["## 最近邻差异表", "",
-              "| ID | 标题 | 来源 | 年份 | 风险 | 差异 |",
-              "| --- | --- | --- | --- | --- | --- |"]
-    for row in diff["rows"]:
-        lines.append("| %s | %s | %s | %s | %s | %s |" % (
-            row["neighborId"], (row["title"] or "")[:80].replace("|", "/"),
-            row["source"], row["year"] or "", row["risk"], (row["difference"] or "")[:100].replace("|", "/")))
-    lines += ["", "整体撞题风险：%s；%s" % (diff.get("overallRisk"), diff.get("summary")), ""]
+        "（邻居数量不足）" if neighbor_result["insufficient"] else ""), ""]
+    unavailable = [row.get("source") for row in neighbor_result["sources"]
+                   if row.get("status") not in ("ok",)]
+    if unavailable:
+        lines.append("不可用或跳过的来源不参与结论：%s。" % "、".join(unavailable))
+        lines.append("")
+    lines += _diff_section(diff)
     lines += ["## 对抗反证", ""]
     if redteam["blocking"]:
         for item in redteam["blocking"]:
@@ -283,19 +320,22 @@ def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
               "- 处理：%s" % experiment["payload"]["design"]["treatment"],
               "- 指标：%s" % "、".join(experiment["payload"]["design"]["metrics"]),
               "- 停止规则：%s" % experiment["payload"]["design"]["stoppingRule"],
-              "- 结果：%s（%s）" % (experiment["payload"]["result"]["state"],
+              "- 结果：%s（%s）" % (EXPERIMENT_STATE_CN.get(experiment_state, experiment_state),
                                   experiment["payload"]["result"]["summary"]),
               "- 隔离：%s" % experiment["payload"]["sandbox"]["isolation"], ""]
+    if experiment_state == "not-run":
+        lines += ["实验未执行：不能据此继续写作；需先显式授权并运行最小实验。", ""]
     lines += ["## 决策", "",
-              "- 结论：%s" % decision["payload"]["verdict"],
+              "- 结论：%s" % VERDICT_CN.get(verdict, verdict),
               "- 理由：%s" % decision["payload"]["rationale"], ""]
     lines += ["## 限制与未做", "",
               "- 受限执行器为 local-restricted-process(not-a-security-boundary)，不是安全沙箱。",
               "- CCF 评估为 provisional；目录不完整时不宣称达到 CCF-A/B。",
               "- 未接入 NVD；Semantic Scholar 状态见上表。",
-              "- 阶段二不替代完整论文实验、统计检验与同行评审。",
+              "- 阶段二不替代完整论文实验、统计检验与同行评审。"]
+    lines += ["", "## 附录", "",
               "- token 用量：%s" % json.dumps(usage, ensure_ascii=False)]
     if warnings:
-        lines += ["", "## 警告", ""] + ["- " + item for item in warnings]
+        lines += ["", "### 运行警告", ""] + ["- " + item for item in warnings]
     lines.append("")
     return "\n".join(lines)

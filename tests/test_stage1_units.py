@@ -10,6 +10,7 @@ from app.coverage import build_coverage, synthesize_gaps  # noqa: E402
 from app.extract import extract_claims, salvage_claims  # noqa: E402
 from app.llm import LLMJsonError  # noqa: E402
 from app.pdftext import _split_text, chunk_pages  # noqa: E402
+from app.stage1 import _extraction_section  # noqa: E402
 
 FEED = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -112,6 +113,8 @@ class ExtractTests(unittest.TestCase):
         self.assertEqual(claims[0]["page"], 1)
         self.assertEqual(stats["returned"], 3)
         self.assertEqual(stats["dropped"], 2)
+        self.assertEqual(stats["droppedByLiteralCheck"], 1)
+        self.assertEqual(stats["droppedInvalid"], 1)
 
     def test_page_correction(self):
         client = FakeClient({"claims": [
@@ -145,6 +148,20 @@ class SalvageTests(unittest.TestCase):
         claims, stats = extract_claims(TruncatingClient(), {"title": "T", "abstract": "A"}, chunk, pages)
         self.assertEqual(len(claims), 1)
         self.assertEqual(stats["salvaged"], 1)
+
+
+class ExtractionReportTests(unittest.TestCase):
+    def test_section_has_compliance_rate_and_invariant(self):
+        text = "\n".join(_extraction_section(
+            {"extracted": 10, "kept": 7, "droppedByLiteralCheck": 2, "schemaInvalid": 1}))
+        self.assertIn("抽取质量", text)
+        self.assertIn("合规率 70%", text)
+        self.assertIn("10 = 7 + 2 + 1", text)
+
+    def test_section_handles_empty_extraction(self):
+        text = "\n".join(_extraction_section(
+            {"extracted": 0, "kept": 0, "droppedByLiteralCheck": 0, "schemaInvalid": 0}))
+        self.assertIn("没有可统计的抽取结果", text)
 
 
 class ChunkTests(unittest.TestCase):

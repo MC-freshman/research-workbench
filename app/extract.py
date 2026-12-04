@@ -66,11 +66,12 @@ def extract_claims(client, paper, chunk, pages_text):
     raw_claims = payload.get("claims") if isinstance(payload, dict) else None
     if not isinstance(raw_claims, list):
         raw_claims = []
-    kept, dropped = [], 0
+    raw_claims = raw_claims[:8]
+    kept, dropped_invalid, dropped_literal = [], 0, 0
     seen = set()
-    for raw in raw_claims[:8]:
+    for raw in raw_claims:
         if not isinstance(raw, dict):
-            dropped += 1
+            dropped_invalid += 1
             continue
         kind = str(raw.get("kind") or "").strip()
         quote = str(raw.get("quote") or "").strip()
@@ -80,7 +81,7 @@ def extract_claims(client, paper, chunk, pages_text):
         except (TypeError, ValueError):
             page = None
         if kind not in CLAIM_KINDS or len(quote) < 20 or len(text) < 5:
-            dropped += 1
+            dropped_invalid += 1
             continue
         page_text = pages_text.get(page)
         if page_text is None:
@@ -93,11 +94,12 @@ def extract_claims(client, paper, chunk, pages_text):
                     found_page = candidate
                     break
             if found_page is None:
-                dropped += 1
+                dropped_literal += 1
                 continue
             page = found_page
         key = _normalize(quote)[:200]
         if key in seen:
+            dropped_invalid += 1
             continue
         seen.add(key)
         kept.append({
@@ -107,5 +109,12 @@ def extract_claims(client, paper, chunk, pages_text):
             "page": page,
             "confidence": _clamp(raw.get("confidence"), 0.5),
         })
-    return kept, {"returned": len(raw_claims), "kept": len(kept), "dropped": dropped,
-                  "usage": usage, "salvaged": salvaged}
+    return kept, {
+        "returned": len(raw_claims),
+        "kept": len(kept),
+        "droppedInvalid": dropped_invalid,
+        "droppedByLiteralCheck": dropped_literal,
+        "dropped": dropped_invalid + dropped_literal,
+        "usage": usage,
+        "salvaged": salvaged,
+    }

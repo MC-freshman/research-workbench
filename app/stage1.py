@@ -65,6 +65,7 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
 
     run_id = "s1-" + uuid.uuid4().hex[:8]
     usage_total = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+    extraction = {"extracted": 0, "kept": 0, "droppedByLiteralCheck": 0, "schemaInvalid": 0}
 
     def add_usage(usage):
         for key in usage_total:
@@ -140,6 +141,10 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
                                  "chunk": chunk_index, "error": repr(exc)[:300]})
                 continue
             add_usage(stats.get("usage"))
+            extraction["extracted"] += stats["returned"]
+            extraction["kept"] += stats["kept"]
+            extraction["droppedByLiteralCheck"] += stats.get("droppedByLiteralCheck", 0)
+            extraction["schemaInvalid"] += stats.get("droppedInvalid", 0)
             progress("  块 %d/%d：保留 %d 条（丢弃 %d%s）" % (
                 chunk_index, min(len(chunks), max_chunks), stats["kept"], stats["dropped"],
                 "，抢救 %d" % stats["salvaged"] if stats.get("salvaged") else ""))
@@ -185,8 +190,10 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         gaps = _heuristic_gaps(coverage, search_meta)
     gap_records = [store.create_entity(project_id, "gap", gap) for gap in gaps]
 
+    compliance_rate = (round(extraction["kept"] / extraction["extracted"], 4)
+                       if extraction["extracted"] else None)
     report = _report_markdown(topic, search, project, catalog, papers, claims, coverage,
-                              gap_records, warnings, usage_total, unvisited)
+                              gap_records, extraction, warnings, usage_total, unvisited)
     reports_dir = data_dir / project_id / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
     name = "stage1-%s.md" % _ts()
@@ -209,6 +216,7 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         "coverage": {"covered": sum(1 for r in coverage if r["status"] == "covered"),
                      "partial": sum(1 for r in coverage if r["status"] == "partially-covered"),
                      "uncovered": sum(1 for r in coverage if r["status"] == "uncovered")},
+        "extraction": {**extraction, "complianceRate": compliance_rate},
         "warnings": warnings,
         "usage": usage_total,
         "reportPath": str(report_path),
@@ -222,8 +230,26 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
     return summary
 
 
-def _report_markdown(topic, search, project, catalog, papers, claims, coverage, gaps, warnings, usage,
-                     unvisited):
+def _extraction_section(extraction):
+    extracted = int(extraction.get("extracted") or 0)
+    kept = int(extraction.get("kept") or 0)
+    literal = int(extraction.get("droppedByLiteralCheck") or 0)
+    invalid = int(extraction.get("schemaInvalid") or 0)
+    lines = ["## 抽取质量", ""]
+    if extracted == 0:
+        lines.append("- 本轮没有可统计的抽取结果（未启用模型或无可用正文）。")
+        return lines
+    rate = kept / extracted if extracted else 0.0
+    lines.append("- 抽取返回 %d 条，保留 %d 条；引文回核失败 %d 条，结构无效或被去重 %d 条。" % (
+        extracted, kept, literal, invalid))
+    lines.append("- 合规率 %.0f%%（保留 / 返回）；计数校验 %d = %d + %d + %d。" % (
+        rate * 100, extracted, kept, literal, invalid))
+    lines.append("- 合规率只表示“模型主张能通过引文逐字回核”的比例，不代表事实正确率。")
+    return lines
+
+
+def _report_markdown(topic, search, project, catalog, papers, claims, coverage, gaps, extraction,
+                     warnings, usage, unvisited):
     lines = [
         "# 阶段一报告：%s" % topic,
         "",
@@ -248,6 +274,8 @@ def _report_markdown(topic, search, project, catalog, papers, claims, coverage, 
         lines.append("| %s | %s | %s | %s |" % (
             paper["id"], payload["title"].replace("|", "/")[:100],
             payload.get("year") or "", payload.get("fullTextStatus")))
+    lines += [""]
+    lines += _extraction_section(extraction)
     lines += ["", "## 覆盖矩阵（术语提及级）", "",
               "| 术语 | 状态 | 论文数 | 主张数 |", "| --- | --- | --- | --- |"]
     for row in coverage:

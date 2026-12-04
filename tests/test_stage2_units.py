@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT))
 from app import adversarial, ccf, diff, neighbors, runner  # noqa: E402
 from app.candidates import CandidateError, build_candidate  # noqa: E402
 from app.experiment_design import ExperimentDesignError, design_experiment  # noqa: E402
-from app.stage2 import _decision  # noqa: E402
+from app.stage2 import _decision, _diff_section  # noqa: E402
 
 CATALOG = {"id": "ccf-7th-2026", "version": "2026-03-31", "completeness": "seed"}
 
@@ -72,6 +72,37 @@ class DiffTests(unittest.TestCase):
         self.assertEqual(len(rows["rows"]), 2)
         self.assertEqual(rows["rows"][1]["risk"], "medium")
         self.assertEqual(rows["rows"][1]["difference"], "未评估")
+        self.assertEqual(rows["compareLevel"], "abstract-only")
+        self.assertTrue(all(row["compareLevel"] == "abstract-only" for row in rows["rows"]))
+
+    def test_abstract_only_low_is_raised(self):
+        client = FakeClient({"rows": [{"neighborId": "nb-01", "difference": "仅主题相关",
+                                       "risk": "low", "evidence": "摘要线索"}],
+                             "overallRisk": "low", "summary": "整体低风险"})
+        table, _ = diff.build_diff_table(client, {"problemStatement": "p"}, [
+            {"neighborId": "nb-01", "title": "t1", "source": "openalex"},
+        ])
+        self.assertEqual(table["rows"][0]["risk"], "medium")
+        self.assertEqual(table["rows"][0]["compareLevel"], "abstract-only")
+        self.assertEqual(table["raisedCount"], 1)
+        self.assertEqual(table["overallRisk"], "medium")
+
+
+class ReportSectionTests(unittest.TestCase):
+    def test_diff_section_mentions_compare_level(self):
+        table = {
+            "rows": [{"neighborId": "nb-01", "title": "t", "source": "openalex", "year": 2025,
+                      "risk": "medium", "compareLevel": "abstract-only", "difference": "差异"}],
+            "overallRisk": "medium",
+            "compareLevel": "abstract-only",
+            "raisedCount": 1,
+            "summary": "部分重合",
+        }
+        text = "\n".join(_diff_section(table))
+        self.assertIn("compareLevel", text)
+        self.assertIn("abstract-only", text)
+        self.assertIn("比较层级", text)
+        self.assertIn("1 条原判 low", text)
 
 
 class AdversarialTests(unittest.TestCase):
