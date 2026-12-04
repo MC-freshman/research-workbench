@@ -58,6 +58,7 @@
               <span class="meta" id="editor-status"></span>
             </div>
             <form id="entity-form" class="entity-form" autocomplete="off"></form>
+            <div id="evidence-panel" class="evidence-panel" hidden></div>
             <details id="raw-json" class="raw-json">
               <summary>原始 JSON（高级）</summary>
               <textarea id="editor" spellcheck="false" placeholder="表单内容会同步到这里；也可粘贴 JSON 后点「应用到表单」"></textarea>
@@ -102,10 +103,12 @@
           <button id="export-handoff">确认继续并导出论文交接包</button>
           <span class="meta" id="handoff-status"></span>
         </div>
+        <div id="handoff-card" class="result-card" hidden></div>
         <div class="toolbar">
           <button id="generate-outline">生成论文大纲</button>
           <span class="meta" id="outline-status"></span>
         </div>
+        <div id="outline-card" class="result-card" hidden></div>
       </section>
 
       <section class="panel" id="reports-panel" hidden>

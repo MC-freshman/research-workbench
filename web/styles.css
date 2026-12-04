@@ -472,3 +472,66 @@ button.mini { font-size: 11px; padding: 4px 8px; }
 
 .quick-start { margin: 6px 0 10px; padding-left: 20px; font-size: 12px; line-height: 1.9; color: var(--ink); }
 .quick-start li { margin-bottom: 4px; }
+
+/* ---------- 证据链抽屉 ---------- */
+.evidence-panel { margin-top: 12px; }
+.evidence-loading, .evidence-empty, .evidence-error { font-size: 12px; color: var(--muted); margin: 6px 0; }
+.evidence-error { color: var(--danger); }
+.evidence-card {
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #f8faff;
+}
+.evidence-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.evidence-head strong { font-size: 13px; color: var(--accent); }
+.evidence-row { display: flex; gap: 10px; margin: 6px 0; font-size: 12px; line-height: 1.6; }
+.evidence-label { flex: none; width: 72px; color: var(--muted); }
+.evidence-value { color: var(--ink); word-break: break-word; }
+.evidence-value a { color: var(--accent); word-break: break-all; }
+.evidence-caveats { margin: 8px 0; padding-left: 18px; color: #b45309; font-size: 12px; line-height: 1.6; }
+.evidence-warning {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: var(--danger);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.evidence-spans { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.evidence-spans h4 { font-size: 12px; margin: 0 0 6px; color: var(--muted); }
+.evidence-span {
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  background: #fff;
+}
+.evidence-span.missing { border-color: #fecaca; background: #fef2f2; color: var(--danger); font-size: 12px; }
+.evidence-span blockquote {
+  margin: 0 0 6px;
+  padding-left: 10px;
+  border-left: 3px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink);
+}
+.evidence-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: 11px; }
+.evidence-files { margin: 0; padding-left: 18px; }
+
+/* ---------- 交接 / 大纲结果卡 ---------- */
+.result-card {
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 8px 0 12px;
+  font-size: 12px;
+}
+.result-card-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.result-card-head strong { color: var(--ok); font-size: 13px; }
+.result-metrics { display: flex; flex-wrap: wrap; gap: 8px; }
+.result-caveats { margin-top: 8px; color: var(--muted); }
+.result-caveats summary { cursor: pointer; font-size: 11px; user-select: none; }
+.result-caveats ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }

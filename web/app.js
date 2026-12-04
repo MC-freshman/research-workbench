@@ -838,6 +838,7 @@
         state.type = row.type;
         state.editingId = null;
         state.formValues = null;
+        hideEvidence();
         el("editor-title").textContent = typeName(row.type) + " · 编辑器";
         el("editor-status").textContent = "";
         renderTabs();
@@ -909,6 +910,9 @@
     el("flow-panel").hidden = false;
     el("reports-panel").hidden = false;
     resetReportView();
+    hideEvidence();
+    clearResultCard("handoff-card");
+    clearResultCard("outline-card");
     await Promise.all([loadFlow(), loadReports()]);
     el("audit-panel").hidden = false;
     await loadAudit();
@@ -1399,6 +1403,56 @@
     }
   }
 
+  function clearResultCard(id) {
+    const node = el(id);
+    if (!node) return;
+    node.hidden = true;
+    node.innerHTML = "";
+  }
+
+  function renderChecksCard(id, title, subtitle, metrics, caveats) {
+    const node = el(id);
+    node.innerHTML = "";
+    node.hidden = false;
+    const head = document.createElement("div");
+    head.className = "result-card-head";
+    const strong = document.createElement("strong");
+    strong.textContent = title;
+    head.appendChild(strong);
+    const sub = document.createElement("span");
+    sub.className = "meta";
+    sub.textContent = subtitle || "";
+    head.appendChild(sub);
+    node.appendChild(head);
+    const grid = document.createElement("div");
+    grid.className = "result-metrics";
+    metrics.forEach(([label, value]) => {
+      const item = document.createElement("span");
+      item.className = "report-metric";
+      const strong = document.createElement("b");
+      strong.textContent = String(value);
+      item.appendChild(strong);
+      item.appendChild(document.createTextNode(label));
+      grid.appendChild(item);
+    });
+    node.appendChild(grid);
+    if (caveats && caveats.length) {
+      const details = document.createElement("details");
+      details.className = "result-caveats";
+      const summary = document.createElement("summary");
+      summary.textContent = "限制与提醒（" + caveats.length + "）";
+      details.appendChild(summary);
+      const list = document.createElement("ul");
+      caveats.forEach((text) => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        list.appendChild(li);
+      });
+      details.appendChild(list);
+      node.appendChild(details);
+    }
+  }
+
   async function exportHandoff() {
     if (!state.project) return;
     const decisions = state.flow.decisions || [];
@@ -1408,6 +1462,7 @@
       return;
     }
     if (!window.confirm("将决策 " + target.id + " 的证据包导出给 paper-author，确认继续？")) return;
+    clearResultCard("handoff-card");
     try {
       const payload = await api("/api/projects/" + state.project.id + "/handoff", {
         method: "POST",
@@ -1415,6 +1470,18 @@
       });
       el("handoff-status").textContent =
         "已导出 " + payload.path + " · sha256 " + payload.bundleSha256.slice(0, 12);
+      const checks = payload.checks || {};
+      renderChecksCard("handoff-card", "论文交接包已导出",
+        "决策 " + payload.decisionId,
+        [
+          ["主张", checks.claims || 0],
+          ["论文", checks.papers || 0],
+          ["仅元数据论文", checks.metadataOnlyPapers || 0],
+          ["实验状态", enumText("experiment", "result.state", checks.experimentState)],
+          ["CCF", checks.ccfRank || "-"],
+          ["主张均有证据", checks.allClaimsHaveSpans ? "是" : "否"],
+        ],
+        payload.caveats || []);
       state.handoffExported = true;
       renderPipeline();
       await loadAudit();
@@ -1433,6 +1500,7 @@
       return;
     }
     if (!window.confirm("基于决策 " + target.id + " 生成论文大纲？")) return;
+    clearResultCard("outline-card");
     try {
       const payload = await api("/api/projects/" + state.project.id + "/outline", {
         method: "POST",
@@ -1440,6 +1508,14 @@
       });
       el("outline-status").textContent =
         "已生成 " + payload.path + " · sha256 " + payload.outlineSha256.slice(0, 12);
+      const counts = payload.counts || {};
+      renderChecksCard("outline-card", "论文大纲已生成", "决策 " + payload.decisionId,
+        [
+          ["论文", counts.papers || 0],
+          ["主张", counts.claims || 0],
+          ["证据映射", counts.spans || 0],
+        ],
+        payload.caveats || []);
       await loadReports();
       await loadAudit();
       showResult("论文大纲已生成：" + payload.path, true);
@@ -1877,6 +1953,204 @@
     });
   }
 
+  /* ---------- 证据链抽屉 ---------- */
+  function hideEvidence() {
+    const panel = el("evidence-panel");
+    panel.hidden = true;
+    panel.innerHTML = "";
+  }
+
+  function evidenceCard(title, badgeNode) {
+    const card = document.createElement("section");
+    card.className = "evidence-card";
+    const head = document.createElement("div");
+    head.className = "evidence-head";
+    const strong = document.createElement("strong");
+    strong.textContent = title;
+    head.appendChild(strong);
+    if (badgeNode) head.appendChild(badgeNode);
+    card.appendChild(head);
+    return card;
+  }
+
+  function evidenceRow(label, value) {
+    const row = document.createElement("div");
+    row.className = "evidence-row";
+    const key = document.createElement("span");
+    key.className = "evidence-label";
+    key.textContent = label;
+    row.appendChild(key);
+    const box = document.createElement("div");
+    box.className = "evidence-value";
+    if (typeof Node !== "undefined" && value instanceof Node) box.appendChild(value);
+    else box.textContent = value || "-";
+    row.appendChild(box);
+    return row;
+  }
+
+  async function renderEvidence(entity) {
+    const panel = el("evidence-panel");
+    if (!entity || !state.project ||
+        (entity.type !== "claim" && entity.type !== "experiment")) {
+      hideEvidence();
+      return;
+    }
+    panel.hidden = false;
+    panel.innerHTML = '<p class="evidence-loading">正在加载证据链…</p>';
+    try {
+      if (entity.type === "claim") await renderClaimEvidence(panel, entity);
+      else await renderExperimentEvidence(panel, entity);
+    } catch (err) {
+      panel.innerHTML = "";
+      const message = document.createElement("p");
+      message.className = "evidence-error";
+      message.textContent = "证据加载失败：" + err.message;
+      panel.appendChild(message);
+    }
+  }
+
+  async function renderClaimEvidence(panel, entity) {
+    const base = "/api/projects/" + state.project.id + "/entities/";
+    const payload = entity.payload || {};
+    const spanIds = payload.spanIds || [];
+    const spans = await Promise.all(spanIds.map((id) =>
+      api(base + "evidence_span/" + encodeURIComponent(id)).catch(() => null)));
+    let paper = null;
+    let source = null;
+    if (payload.paperId) {
+      paper = await api(base + "paper/" + encodeURIComponent(payload.paperId)).catch(() => null);
+      if (paper && paper.payload && paper.payload.sourceId) {
+        source = await api(base + "source/" + encodeURIComponent(paper.payload.sourceId)).catch(() => null);
+      }
+    }
+    panel.innerHTML = "";
+    const statusNode = paper
+      ? statusBadge("paper.fullTextStatus", (paper.payload || {}).fullTextStatus)
+      : badge("论文缺失", "bad");
+    const card = evidenceCard("证据链 · 主张", statusNode);
+    card.appendChild(evidenceRow("主张内容", payload.text));
+    card.appendChild(evidenceRow("所属论文",
+      paper ? ((paper.payload || {}).title || "（无标题）")
+        : "未关联到论文（编号 " + (payload.paperId || "缺失") + "）"));
+    if (paper) {
+      const full = String((paper.payload || {}).fullTextStatus || "");
+      const explain = full === "parsed" ? "全文已解析，可回到页码核对引文。"
+        : full === "metadata-only" ? "仅有元数据（摘要/题录），引用其结论前需补全文。"
+          : "全文缺失，当前不能作为直接证据。";
+      card.appendChild(evidenceRow("全文状态", explain));
+    }
+    if (source && (source.payload || {}).url) {
+      const link = document.createElement("a");
+      link.href = safeUrl(source.payload.url);
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = source.payload.url;
+      card.appendChild(evidenceRow("来源链接", link));
+    }
+    const caveats = [];
+    if (!spanIds.length) caveats.push("该主张没有绑定证据片段。");
+    spans.forEach((span, index) => {
+      if (!span) caveats.push("证据片段 " + spanIds[index] + " 缺失，需补链。");
+    });
+    if (!paper) caveats.push("未找到关联论文，无法核对全文状态。");
+    if (caveats.length) {
+      const list = document.createElement("ul");
+      list.className = "evidence-caveats";
+      caveats.forEach((text) => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        list.appendChild(li);
+      });
+      card.appendChild(list);
+    }
+    const spanList = document.createElement("div");
+    spanList.className = "evidence-spans";
+    const heading = document.createElement("h4");
+    heading.textContent = "证据片段（" + spans.filter(Boolean).length + " / " + spanIds.length + "）";
+    spanList.appendChild(heading);
+    spans.forEach((span, index) => {
+      const spanId = spanIds[index];
+      const block = document.createElement("div");
+      block.className = "evidence-span" + (span ? "" : " missing");
+      if (!span) {
+        block.textContent = "缺失：证据片段 " + spanId + " 不存在。";
+      } else {
+        const quote = document.createElement("blockquote");
+        quote.textContent = (span.payload || {}).quote || "（无引文）";
+        block.appendChild(quote);
+        const meta = document.createElement("div");
+        meta.className = "evidence-meta";
+        const verified = Boolean((span.payload || {}).verified);
+        const verifyBadge = badge(verified ? "已核验" : "未核验", verified ? "ok" : "warn");
+        verifyBadge.title = String(verified);
+        meta.appendChild(verifyBadge);
+        const locator = (span.payload || {}).locator || {};
+        const bits = [];
+        if (locator.page) bits.push("第 " + locator.page + " 页");
+        if (locator.section) bits.push(locator.section);
+        bits.push("编号 " + spanId);
+        const hash = String((span.payload || {}).sourceSha256 || "");
+        if (hash) bits.push("哈希 " + hash.slice(0, 12) + "…");
+        meta.appendChild(document.createTextNode(" " + bits.join(" · ")));
+        meta.title = "完整哈希 " + (hash || "-");
+        block.appendChild(meta);
+      }
+      spanList.appendChild(block);
+    });
+    if (!spans.length) {
+      const empty = document.createElement("p");
+      empty.className = "evidence-empty";
+      empty.textContent = "暂无可展示的证据片段。";
+      spanList.appendChild(empty);
+    }
+    card.appendChild(spanList);
+    panel.appendChild(card);
+  }
+
+  async function renderExperimentEvidence(panel, entity) {
+    const payload = entity.payload || {};
+    const design = payload.design || {};
+    const sandbox = payload.sandbox || {};
+    const result = payload.result || {};
+    const state = result.state;
+    panel.innerHTML = "";
+    const card = evidenceCard("证据链 · 实验", statusBadge("experiment.result.state", state));
+    card.appendChild(evidenceRow("基线", design.baseline));
+    card.appendChild(evidenceRow("处理", design.treatment));
+    card.appendChild(evidenceRow("指标", (design.metrics || []).join("、") || "未填写"));
+    card.appendChild(evidenceRow("停止规则", design.stoppingRule));
+    card.appendChild(evidenceRow("隔离方式", isolationText(sandbox.isolation)));
+    card.appendChild(evidenceRow("授权", sandbox.authorizedBy && sandbox.authorizedBy !== "none"
+      ? sandbox.authorizedBy + " @ " + localTime(sandbox.authorizedAt)
+      : "未授权"));
+    card.appendChild(evidenceRow("结果状态", enumText("experiment", "result.state", state)));
+    card.appendChild(evidenceRow("结果摘要", result.summary));
+    if (state === "not-run") {
+      const warning = document.createElement("p");
+      warning.className = "evidence-warning";
+      warning.textContent = "实验未执行，不能继续写作；需先显式授权并运行最小实验。";
+      card.appendChild(warning);
+    }
+    const evidence = result.evidence || [];
+    const files = document.createElement("div");
+    if (!evidence.length) {
+      files.className = "evidence-empty";
+      files.textContent = "暂无证据文件。";
+    } else {
+      const list = document.createElement("ul");
+      list.className = "evidence-files";
+      evidence.forEach((path) => {
+        const li = document.createElement("li");
+        li.textContent = path;
+        list.appendChild(li);
+      });
+      files.appendChild(list);
+    }
+    card.appendChild(evidenceRow("证据文件（" + evidence.length + "）", files));
+    card.appendChild(evidenceRow("日志哈希", result.logsSha256 || "无"));
+    panel.appendChild(card);
+  }
+
   /* ---------- 实体编辑动作 ---------- */
 
   function openEntity(entity) {
@@ -1889,6 +2163,7 @@
       showResult("已载入 " + entity.id, true);
     }).catch((err) => showResult("契约加载失败：" + err.message, false));
     renderEntities();
+    renderEvidence(entity).catch((err) => showResult("证据链加载失败：" + err.message, false));
   }
 
   async function saveEntity() {
@@ -1968,6 +2243,7 @@
       showResult("已删除 " + state.editingId, true);
       state.editingId = null;
       state.formValues = null;
+      hideEvidence();
       el("editor-title").textContent = "实体编辑器";
       el("editor-status").textContent = "";
       renderForm();
@@ -2009,6 +2285,7 @@
       }
       state.editingId = null;
       state.formValues = {};
+      hideEvidence();
       el("editor-title").textContent = "新建 · " + typeName(state.type);
       el("editor-status").textContent = "";
       try {
