@@ -34,8 +34,11 @@ QUERIES = [
 
 def build():
     domain = DomainProfile.load(ROOT / "domain" / "security-agent.json")
+    # 与 P9 对齐的轻量预算：每源每查询 5 条，避免把 50 条默认值当成覆盖。
+    budgets = {"maxQueriesPerSource": 5, "maxResultsPerQuery": 5,
+               "maxPapersDownload": 1, "maxLlmCalls": 1, "maxWallMinutes": 10}
     return protocol.build_protocol(PROJECT_ID, domain, TOPIC, QUERIES,
-                                   protocol_id=PROTOCOL_ID)
+                                   protocol_id=PROTOCOL_ID, budgets=budgets)
 
 
 def summary(document, records=None):

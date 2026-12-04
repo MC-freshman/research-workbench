@@ -1,0 +1,314 @@
+{
+ "protocolId": "sp-20261205-a5-01",
+ "queries": [
+  "silent no-op security gate UNDECIDED fail-open AI agent tooling",
+  "tool permission boundary undecided OR fail-open agent framework gate",
+  "silent bypass OR no-op security check AI agent tooling"
+ ],
+ "queryCount": 3,
+ "sources": [
+  {
+   "id": "openalex",
+   "status": "ok",
+   "retrieved": 15,
+   "hits": null,
+   "retries": 0,
+   "degraded": false,
+   "error": null,
+   "reason": null
+  },
+  {
+   "id": "semantic-scholar",
+   "status": "unavailable",
+   "retrieved": 0,
+   "hits": null,
+   "retries": 3,
+   "degraded": true,
+   "error": "S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')",
+   "reason": null
+  },
+  {
+   "id": "arxiv",
+   "status": "ok",
+   "retrieved": 0,
+   "hits": null,
+   "retries": 0,
+   "degraded": false,
+   "error": null,
+   "reason": null
+  },
+  {
+   "id": "crossref",
+   "status": "skipped",
+   "retrieved": 0,
+   "hits": null,
+   "retries": null,
+   "degraded": null,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "dblp",
+   "status": "skipped",
+   "retrieved": 0,
+   "hits": null,
+   "retries": null,
+   "degraded": null,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "openreview",
+   "status": "skipped",
+   "retrieved": 0,
+   "hits": null,
+   "retries": null,
+   "degraded": null,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "nvd",
+   "status": "ok",
+   "retrieved": 0,
+   "hits": null,
+   "retries": 0,
+   "degraded": false,
+   "error": null,
+   "reason": null
+  },
+  {
+   "id": "osv",
+   "status": "skipped",
+   "retrieved": 0,
+   "hits": null,
+   "retries": null,
+   "degraded": null,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "github-advisories",
+   "status": "skipped",
+   "retrieved": 0,
+   "hits": null,
+   "retries": null,
+   "degraded": null,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "local-pdf",
+   "status": "skipped",
+   "retrieved": 0,
+   "hits": null,
+   "retries": null,
+   "degraded": null,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "production-logs",
+   "status": "skipped",
+   "retrieved": 0,
+   "hits": null,
+   "retries": null,
+   "degraded": null,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "github-code",
+   "status": "ok",
+   "retrieved": 3,
+   "hits": null,
+   "retries": 0,
+   "degraded": false,
+   "error": null,
+   "reason": null
+  },
+  {
+   "id": "github-repo",
+   "status": "ok",
+   "retrieved": 0,
+   "hits": null,
+   "retries": 0,
+   "degraded": false,
+   "error": null,
+   "reason": null
+  }
+ ],
+ "scopeCaveats": [
+  "3 条查询不是系统综述；结论只覆盖这些查询与当前可用源。",
+  "单库（如仅 OpenAlex）返回时，不能把“本次未检出”写成“领域不存在”。",
+  "S2 429 降级后检索面变窄，需在结论中显式标注 unavailable 与 retries。"
+ ],
+ "counts": {
+  "identified": 18,
+  "deduped": 18
+ },
+ "retrieved": [
+  {
+   "source": "openalex",
+   "title": "Don't Let AI Agents YOLO Your Files: Information and Control in Agent-Native Filesystems",
+   "doi": "10.1145/3830418.3843858",
+   "year": 2026,
+   "venue": "ACM SIGOPS Symposium on Operating Systems Principles (SOSP)",
+   "url": "https://doi.org/10.1145/3830418.3843858",
+   "matchedQuery": "silent no-op security gate UNDECIDED fail-open AI agent tooling"
+  },
+  {
+   "source": "openalex",
+   "title": "PACE: Provenance-Aware Capability Enforcement for Tool-Using LLM Agents",
+   "doi": "10.48550/arxiv.2610.01349",
+   "year": 2026,
+   "venue": "arXiv",
+   "url": "https://doi.org/10.48550/arxiv.2610.01349",
+   "matchedQuery": "silent no-op security gate UNDECIDED fail-open AI agent tooling"
+  },
+  {
+   "source": "openalex",
+   "title": "Stop Means Stop: Measuring and Repairing the Enforcement Gap in Agent-Framework Control Primitives",
+   "doi": "10.1109/access.2026.3740448",
+   "year": 2026,
+   "venue": "IEEE Access",
+   "url": "https://doi.org/10.1109/access.2026.3740448",
+   "matchedQuery": "silent no-op security gate UNDECIDED fail-open AI agent tooling"
+  },
+  {
+   "source": "openalex",
+   "title": "Agentic Quantum Architecture (AQA): A Formal Hybrid Architecture for Agentic Quantum–Classical Computation",
+   "doi": "10.5281/zenodo.23898212",
+   "year": 2026,
+   "venue": "Zenodo (CERN European Organization for Nuclear Research)",
+   "url": "https://doi.org/10.5281/zenodo.23898212",
+   "matchedQuery": "silent no-op security gate UNDECIDED fail-open AI agent tooling"
+  },
+  {
+   "source": "openalex",
+   "title": "Position, Role or Label? A Controlled Study of Instruction Conflicts in LLM Agents",
+   "doi": "10.48550/arxiv.2610.33201",
+   "year": 2026,
+   "venue": "arXiv",
+   "url": "https://doi.org/10.48550/arxiv.2610.33201",
+   "matchedQuery": "silent no-op security gate UNDECIDED fail-open AI agent tooling"
+  },
+  {
+   "source": "github-code",
+   "title": "internal/gateway/agent_hook.go",
+   "doi": null,
+   "year": null,
+   "venue": "cisco-ai-defense/defenseclaw",
+   "url": "https://github.com/cisco-ai-defense/defenseclaw/blob/4888ae1cd75a9ea14fe8f3c8a763222dd3e16795/internal/gateway/agent_hook.go",
+   "matchedQuery": "silent no-op security gate UNDECIDED fail-open AI agent tooling"
+  },
+  {
+   "source": "github-code",
+   "title": "CHANGELOG.md",
+   "doi": null,
+   "year": null,
+   "venue": "alirezarezvani/claude-skills",
+   "url": "https://github.com/alirezarezvani/claude-skills/blob/40b19f35dbeb989f87fae219f700cbc7af635a61/CHANGELOG.md",
+   "matchedQuery": "silent no-op security gate UNDECIDED fail-open AI agent tooling"
+  },
+  {
+   "source": "github-code",
+   "title": "CHANGELOG.md",
+   "doi": null,
+   "year": null,
+   "venue": "Atmosphere/atmosphere",
+   "url": "https://github.com/Atmosphere/atmosphere/blob/937c1edf4b072d96cccc3fa2998838c21b46254c/CHANGELOG.md",
+   "matchedQuery": "silent no-op security gate UNDECIDED fail-open AI agent tooling"
+  },
+  {
+   "source": "openalex",
+   "title": "STaR-GATE: Teaching Language Models to Ask Clarifying Questions",
+   "doi": "10.48550/arxiv.2403.19154",
+   "year": 2024,
+   "venue": "arXiv",
+   "url": "https://doi.org/10.48550/arxiv.2403.19154",
+   "matchedQuery": "tool permission boundary undecided OR fail-open agent framework gate"
+  },
+  {
+   "source": "openalex",
+   "title": "Agents, Subsystems, and the Conservation of Information",
+   "doi": "10.3390/e20050358",
+   "year": 2018,
+   "venue": "Entropy",
+   "url": "https://doi.org/10.3390/e20050358",
+   "matchedQuery": "tool permission boundary undecided OR fail-open agent framework gate"
+  },
+  {
+   "source": "openalex",
+   "title": "Enabling Grids for GATE Monte-Carlo Radiation Therapy Simulations with the GATE-Lab",
+   "doi": "10.5772/15904",
+   "year": 2011,
+   "venue": "InTech eBooks",
+   "url": "https://doi.org/10.5772/15904",
+   "matchedQuery": "tool permission boundary undecided OR fail-open agent framework gate"
+  },
+  {
+   "source": "openalex",
+   "title": "Truth, Probability, and Frameworks",
+   "doi": "10.1371/journal.pmed.0020361",
+   "year": 2005,
+   "venue": "PLoS Medicine",
+   "url": "https://doi.org/10.1371/journal.pmed.0020361",
+   "matchedQuery": "tool permission boundary undecided OR fail-open agent framework gate"
+  },
+  {
+   "source": "openalex",
+   "title": "THE RESEARCH GATE CIVILIZATION SYSTEM AT THE LIMIT Collectible Academic Cards, Global Research Competition, and Knowledge Evolution Ledgers",
+   "doi": "10.5281/zenodo.23170155",
+   "year": 2026,
+   "venue": "Zenodo (CERN European Organization for Nuclear Research)",
+   "url": "https://doi.org/10.5281/zenodo.23170155",
+   "matchedQuery": "tool permission boundary undecided OR fail-open agent framework gate"
+  },
+  {
+   "source": "openalex",
+   "title": "Controls That Cannot Fail: Silent No-Op Security Checks in Open-Source Authorization and AI-Agent Tooling",
+   "doi": "10.5281/zenodo.23306738",
+   "year": 2026,
+   "venue": "Zenodo (CERN European Organization for Nuclear Research)",
+   "url": "https://doi.org/10.5281/zenodo.23306738",
+   "matchedQuery": "silent bypass OR no-op security check AI agent tooling"
+  },
+  {
+   "source": "openalex",
+   "title": "Data ethics : building trust : how digital technologies can serve humanity",
+   "doi": "10.58863/20.500.12424/4273108",
+   "year": 2023,
+   "venue": "",
+   "url": "https://doi.org/10.58863/20.500.12424/4273108",
+   "matchedQuery": "silent bypass OR no-op security check AI agent tooling"
+  },
+  {
+   "source": "openalex",
+   "title": "Crohn's Disease of the Esophagus, Duodenum, and Stomach",
+   "doi": "10.1055/s-0039-1683850",
+   "year": 2019,
+   "venue": "Clinics in Colon and Rectal Surgery",
+   "url": "https://doi.org/10.1055/s-0039-1683850",
+   "matchedQuery": "silent bypass OR no-op security check AI agent tooling"
+  },
+  {
+   "source": "openalex",
+   "title": "Synergizing blockchain and AI to fortify IoT security: a comprehensive review",
+   "doi": "10.1007/s10462-025-11434-0",
+   "year": 2026,
+   "venue": "Artificial Intelligence Review",
+   "url": "https://doi.org/10.1007/s10462-025-11434-0",
+   "matchedQuery": "silent bypass OR no-op security check AI agent tooling"
+  },
+  {
+   "source": "openalex",
+   "title": "SoK: The Attack Surface of Agentic AI - Tools and Autonomy",
+   "doi": "10.48550/arxiv.2603.22928",
+   "year": 2026,
+   "venue": "arXiv",
+   "url": "https://doi.org/10.48550/arxiv.2603.22928",
+   "matchedQuery": "silent bypass OR no-op security check AI agent tooling"
+  }
+ ]
+}
