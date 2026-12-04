@@ -49,6 +49,8 @@ python run.py --check      # 自检
 python run.py              # 启动工作台 http://127.0.0.1:8765/
 ```
 
+打开 `http://127.0.0.1:8765/` 后按 `Ctrl+F5` 强制刷新。静态资源响应带 `Cache-Control: no-store`，源码启动时会直接读到最新前端；如果页面仍是旧版，先确认没有打开旧的 `dist\ResearchWorkbench.exe`——exe 内置的是打包时冻结的旧前端，源码改动不会自动进入 exe。需要 exe 时请按文末“打包 exe”重新构建。
+
 要求：Python 3.10+。工作台本身仅标准库；`requirements.txt` 里的 `pypdf` 供阶段一 PDF 解析、`matplotlib` 供图件重绘。
 
 ## 阶段一：证据与空白发现
@@ -91,6 +93,23 @@ python run.py              # 启动工作台 http://127.0.0.1:8765/
 - 执行器是 `local-restricted-process(not-a-security-boundary)`，**不是安全沙箱**，不能运行不可信代码。
 - CCF 等级一律 `provisional`；目录为 seed 或证据为预印本时不宣称达到 CCF-A/B。
 - 无实验（not-run）时决策只能是 `augment/revise/stop`，不会 `proceed`。
+
+## 计划、续跑与历史报告
+
+```powershell
+# 只写计划，不检索、不建实体
+.\.venv\Scripts\python stage1.py --project prj-xxxxxxxx --topic "..." --dry-run
+.\.venv\Scripts\python stage2.py --project prj-xxxxxxxx --gap gap-xxxxxxxx --dry-run
+
+# 从最近未完成的检查点续跑（检查点写在项目 runs/ 下）
+.\.venv\Scripts\python stage1.py --project prj-xxxxxxxx --topic "..." --resume
+.\.venv\Scripts\python stage2.py --project prj-xxxxxxxx --gap gap-xxxxxxxx --resume
+
+# 历史报告只读回填：stage2 补算 compareLevel；stage1 标注无历史抽取统计
+.\.venv\Scripts\python replay_reports.py --all
+```
+
+阶段二默认最多用 3 篇已解析论文做全文贡献比较，可用 `--fulltext-compare-limit` 调整；其余邻居仍按摘要比较并在差异表中标注 `compareLevel`。
 
 ## 工作台：确认点与论文写作衔接
 
