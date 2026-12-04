@@ -50,6 +50,8 @@ def main(argv=None):
                         help="实验隔离：auto=优先 WSL 真隔离；wsl=强制真隔离；local=本机受限进程")
     parser.add_argument("--consent-local", action="store_true",
                         help="当次显式同意在本机受限进程跑实验（标注 not-a-security-boundary）")
+    parser.add_argument("--score-candidate", action="store_true",
+                        help="显式开启 P5 候选评分；默认关闭，避免无意消耗 token")
     args = parser.parse_args(argv)
     try:
         summary = run_stage2(
@@ -64,7 +66,7 @@ def main(argv=None):
             citation_seeds=args.citation_seeds,
             run_id=args.run_id, resume=args.resume, llm_mode=args.llm_mode,
             max_tasks=args.max_tasks, isolation=args.isolation,
-            isolation_consent=args.consent_local,
+            isolation_consent=args.consent_local, score_candidate=args.score_candidate,
             progress=lambda message: print("[stage2] " + message, file=sys.stderr))
     except BridgePending as pending:
         print(json.dumps({"stage": "stage2", "ok": True, "status": "waiting-for-agent",

@@ -181,7 +181,7 @@ OPENAI_MODEL=gpt-4o-mini
 - **`api`**：系统直连 OpenAI 兼容远程端点，从 `.env` / 环境变量读 key；不需要宿主。
 - **`bridge`**：只发任务、收结果，用宿主 harness 的额度；**不创建模型客户端、不读 key**，需要另起 `mcp_server.py` 由 agent 作答。
 
-`--llm-mode` 只接受这两个值；旧名 `direct` 在代码里按 `api` 的别名兼容。阶段一（`extract_claims`、`synthesize_gaps`）与阶段二（`build_candidate`、`build_diff_table`、`red_team`、`assess_ccf`、`design_experiment`、`contribution`、`query_expand`、`neighbors_rerank`）的全部调用点在两种模式下都已覆盖：bridge 下不存在“偷偷回落到直连”的路径，未接桥的调用点直接报错停住。每个 run 的 `stage1-*.json` / `stage2-*.json` 记录 `llmMode`、`model`、`usageSource`；bridge 另记 `bridgeStore`（任务与结果的可回读目录）。`--dry-run` 只写计划，不创建任何客户端。
+`--llm-mode` 只接受这两个值；旧名 `direct` 在代码里按 `api` 的别名兼容。阶段一（`extract_claims`、`synthesize_gaps`）与阶段二（`build_candidate`、`build_diff_table`、`red_team`、`assess_ccf`、`design_experiment`、`contribution`、`query_expand`、`neighbors_rerank`、`candidate_scoring`）的全部调用点在两种模式下都已覆盖：bridge 下不存在“偷偷回落到直连”的路径，未接桥的调用点直接报错停住。每个 run 的 `stage1-*.json` / `stage2-*.json` 记录 `llmMode`、`model`、`usageSource`；bridge 另记 `bridgeStore`（任务与结果的可回读目录）。`--dry-run` 只写计划，不创建任何客户端。
 
 ### MCP 宿主桥接（bridge 模式）
 
@@ -215,6 +215,8 @@ OPENAI_MODEL=gpt-4o-mini
 ```
 
 阶段二候选、差异、红队、CCF、实验设计，以及 search-v2 的贡献分解、概念扩展、facet 重排均已接桥；一个 run 内可多次暂停/恢复。任务超时、额度超限或结果非法时按调用点停住或降级，不静默伪造。
+
+P5 候选评分（八维、必须带引用）接在候选主链上，**默认关闭**；只有显式加 `--score-candidate` 才会发起 `candidate_scoring` 调用，避免无意消耗 token。
 
 运行与故障处理见 [MCP 桥接运行手册](docs/MCP桥接运行手册-20261204.md)。
 

@@ -25,6 +25,7 @@ from .llm import ChatClient, normalize_mode
 from .plan import stage2_plan, write_plan
 from .prereg import PreregError, now_iso, preregister, verify_authorization
 from .runner import ISOLATION, PERMISSIONS, run_experiment
+from .scoring import score_candidate as score_candidate_fn
 from .store import ProjectStore
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -188,7 +189,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                fulltext_compare_limit=3, search_v2=False, max_queries=2,
                search_per_dim=1, citation_expansion=False, citation_seeds=2,
                llm_mode="api", max_tasks=64, isolation="auto", isolation_consent=False,
-               progress=None):
+               score_candidate=False, progress=None):
     llm_mode = normalize_mode(llm_mode)
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
@@ -286,7 +287,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
 
     bridged_sites = ("build_candidate", "build_diff_table", "red_team",
                      "assess_ccf", "design_experiment", "contribution",
-                     "query_expand", "neighbors_rerank")
+                     "query_expand", "neighbors_rerank", "candidate_scoring")
 
     def client_for(call_site):
         if llm_mode == "bridge":
@@ -368,6 +369,28 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                                        compare_limit=fulltext_compare_limit)
         _add_usage(usage_total, usage)
         cp["diff"] = diff
+        persist()
+
+    candidate_scores = (candidate["payload"] or {}).get("scores") or {}
+    if cp.get("scores"):
+        candidate_scores = cp["scores"]
+    elif score_candidate:
+        progress("候选评分（P5，显式开启；默认关闭）…")
+        candidate_scores, usage = score_candidate_fn(
+            client_for("candidate_scoring"), candidate["payload"], diff=diff)
+        _add_usage(usage_total, usage)
+        known = {row["id"] for row in store.list_entities(project_id, "claim", 500)}
+        known |= {row["id"] for row in store.list_entities(project_id, "paper", 500)}
+        known |= {row.get("neighborId") for row in neighbor_result["neighbors"]}
+        missing = sorted({ref for row in candidate_scores.values()
+                          for ref in (row.get("evidenceRefs") or []) if ref not in known})
+        if missing:
+            raise Stage2Error("候选评分 evidenceRefs 不存在：%s" % ", ".join(missing))
+        payload = dict(candidate["payload"])
+        payload["scores"] = candidate_scores
+        _check(contracts, "candidate", payload)
+        candidate = store.update_entity(project_id, "candidate", candidate["id"], payload)
+        cp["scores"] = candidate_scores
         persist()
 
     if cp.get("redteam"):
@@ -507,6 +530,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                         if llm_mode == "bridge" else None),
         "gapId": gap["id"],
         "candidateId": candidate["id"],
+        "candidateScores": candidate_scores or None,
         "experimentId": experiment["id"],
         "decisionId": decision["id"],
         "searchQuery": search_query,
@@ -587,6 +611,21 @@ def _diff_section(diff):
         lines.append("注：本轮邻居均为标题/摘要比较，比较层级为 abstract-only，无法排除方法级重合；"
                      "其中 %d 条原判 low 已按下限提升为 medium。" % int(diff.get("raisedCount") or 0))
     lines.append("")
+    return lines
+
+
+def _scores_section(candidate):
+    scores = (candidate.get("payload") or {}).get("scores") or {}
+    if not scores:
+        return []
+    lines = ["## 候选评分（P5，显式开启）", "",
+             "| 维度 | 分值 | 理由 | 证据引用 |", "| --- | --- | --- | --- |"]
+    for dimension, row in scores.items():
+        lines.append("| %s | %.2f | %s | %s |" % (
+            dimension, float(row.get("value") or 0),
+            str(row.get("rationale") or "").replace("|", "/")[:120],
+            "、".join(row.get("evidenceRefs") or [])))
+    lines += ["", "> 评分为模型输出，只作参考，不构成门槛判据；引用必须能在项目中回指。", ""]
     return lines
 
 
@@ -772,6 +811,7 @@ def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
         lines.append("- 已降级（缺证据不构成阻断）：%s" % "；".join(
             item["claim"] for item in redteam["demoted"]))
     lines += ["- 已检查维度：%s" % "、".join(redteam["checkedDimensions"]), ""]
+    lines += _scores_section(candidate)
     lines += ["## CCF 适配（provisional）", "",
               "- 等级：%s（provisional=true，目录 %s）" % (ccf_result["rank"], ccf_result["catalogVersion"]),
               "- 目标 venue：%s" % "、".join(ccf_result["venues"]),
