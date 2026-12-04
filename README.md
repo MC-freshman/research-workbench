@@ -344,7 +344,7 @@ stage2.py    阶段二 CLI
 .\.venv\Scripts\python tests\acceptance_m5.py
 ```
 
-当前读数：单元测试 **255 全绿**；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**。
+当前读数：单元测试 **273 全绿**；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**。
 
 ## 外部服务与凭据
 
