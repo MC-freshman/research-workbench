@@ -141,6 +141,50 @@
     {"canonical": "data exfiltration", "aliases": ["data leakage", "数据外泄", "数据泄露"]},
     {"canonical": "retrieval poisoning", "aliases": ["RAG poisoning", "检索投毒", "知识库投毒"]}
   ],
+  "processTemplates": [
+    {
+      "id": "gap-to-candidate",
+      "name": "从空白到候选",
+      "goal": "把阶段一的空白候选转成可证伪、可查重的研究点",
+      "stages": [
+        {"name": "读证据", "detail": "只读已回核的 claim 与 evidence_span"},
+        {"name": "写问题", "detail": "问题陈述、可证伪假设、成功/失败判据"},
+        {"name": "查重", "detail": "多源最近邻与差异表，标注比较层级"},
+        {"name": "红队", "detail": "独立反证与过度主张检查"}
+      ],
+      "artifacts": ["candidate", "差异表", "红队结论"],
+      "reviewerRoles": ["领域审稿人", "方法审稿人"],
+      "stopRule": "高严重度阻断项存在时停止，不进入实验设计"
+    },
+    {
+      "id": "experiment-prereg",
+      "name": "实验预登记",
+      "goal": "跑之前写清指标、阈值与证伪条件，跑后如实记录",
+      "stages": [
+        {"name": "定基线", "detail": "基线、处理、指标与停止规则"},
+        {"name": "定证伪", "detail": "metric + operator + threshold，登记时间早于授权时间"},
+        {"name": "受限执行", "detail": "默认 not-run；显式授权且脚本在项目目录内才运行"},
+        {"name": "记录结果", "detail": "退出码、日志哈希与实测值；不得补登记"}
+      ],
+      "artifacts": ["experiment.design", "experiment.result", "运行日志"],
+      "reviewerRoles": ["实验审稿人", "安全合规审稿人"],
+      "stopRule": "未授权或脚本越界一律 not-run，不能据此继续写作"
+    },
+    {
+      "id": "writing-handoff",
+      "name": "论文写作交接",
+      "goal": "把可回溯的证据、实验与决策交给写作阶段",
+      "stages": [
+        {"name": "确认决策", "detail": "研究者选择 proceed/revise/augment/stop"},
+        {"name": "导出交接包", "detail": "含证据、caveats 与 bundleSha256"},
+        {"name": "生成大纲", "detail": "不调用 LLM、不引入新事实"},
+        {"name": "写作复核", "detail": "逐条主张回指证据；仅元数据不得伪装全文"}
+      ],
+      "artifacts": ["handoff/*.json", "论文大纲"],
+      "reviewerRoles": ["写作审稿人", "证据审稿人"],
+      "stopRule": "实验 not-run 时 proceed 一律 409，不生成交接包"
+    }
+  ],
   "baselineTemplates": [
     {
       "id": "prompt-injection-defense",

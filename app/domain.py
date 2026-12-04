@@ -81,6 +81,12 @@ class DomainProfile:
             },
             "rankingPolicy": self.document["rankingPolicy"],
             "catalogReady": catalog["completeness"] == "full",
+            "processTemplates": [
+                {"id": item.get("id"), "name": item.get("name"),
+                 "stageCount": len(item.get("stages") or []),
+                 "reviewerRoles": item.get("reviewerRoles") or []}
+                for item in (self.document.get("processTemplates") or [])
+            ],
         }
 
     def venue_catalog(self):

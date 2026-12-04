@@ -43,6 +43,15 @@ class DomainTests(unittest.TestCase):
             self.assertIn(venue["rank"], ("A", "B", "C"))
             self.assertIn(venue["type"], ("conference", "journal"))
 
+    def test_process_templates_are_exposed(self):
+        summary = self.profile.summary()
+        templates = {item["id"]: item for item in summary["processTemplates"]}
+        self.assertIn("gap-to-candidate", templates)
+        self.assertIn("experiment-prereg", templates)
+        self.assertIn("writing-handoff", templates)
+        self.assertGreaterEqual(templates["gap-to-candidate"]["stageCount"], 3)
+        self.assertTrue(templates["writing-handoff"]["reviewerRoles"])
+
     def test_core_has_no_domain_constants(self):
         violations = []
         for path in CORE_FILES:

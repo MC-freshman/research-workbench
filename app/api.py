@@ -68,6 +68,7 @@ class Api:
                 "sources": self.domain.document.get("sources", []),
                 "terms": self.domain.document.get("terms", {}),
                 "baselineTemplates": self.domain.document.get("baselineTemplates", []),
+                "processTemplates": self.domain.document.get("processTemplates", []),
                 "safetyChecks": self.domain.document.get("safetyChecks", [])}
 
     # ---------- 主入口 ----------
