@@ -237,8 +237,12 @@ def execute_search(protocol, searcher=None, per_source=None):
             if not name:
                 continue
             source_id = SOURCE_ALIASES.get(name, name)
-            state = observed.setdefault(source_id, {"status": "skipped", "error": None})
+            state = observed.setdefault(source_id, {"status": "skipped", "error": None,
+                                                     "retries": 0, "degraded": False})
             status = row.get("status") or "unavailable"
+            state["retries"] = max(state.get("retries") or 0, int(row.get("retries") or 0))
+            if row.get("degraded"):
+                state["degraded"] = True
             if status == "ok":
                 state["status"] = "ok"
                 state["error"] = None
@@ -256,6 +260,8 @@ def execute_search(protocol, searcher=None, per_source=None):
             source["retrieved"] = retrieved.get(source_id, 0)
             source["hits"] = None
             source["reason"] = None
+            source["retries"] = observed[source_id].get("retries") or 0
+            source["degraded"] = bool(observed[source_id].get("degraded"))
         else:
             source["retrieved"] = retrieved.get(source_id, 0)
             source["reason"] = ("not-returned" if source_id in SEARCH_ADAPTERS
@@ -273,6 +279,8 @@ def execute_search(protocol, searcher=None, per_source=None):
             "retrieved": retrieved.get(source_id, 0),
             "error": state["error"],
             "reason": None,
+            "retries": state.get("retries") or 0,
+            "degraded": bool(state.get("degraded")),
         })
     validate_protocol(document)
     return document, records
@@ -354,6 +362,10 @@ def _validate_sources(sources):
             _fail("INVALID_PROTOCOL", path + ".status must be ok/unavailable/skipped")
         if not _non_negative_int(source.get("retrieved")):
             _fail("INVALID_PROTOCOL", path + ".retrieved must be a non-negative integer")
+        if "retries" in source and not _non_negative_int(source.get("retries")):
+            _fail("INVALID_PROTOCOL", path + ".retries must be a non-negative integer")
+        if "degraded" in source and not isinstance(source.get("degraded"), bool):
+            _fail("INVALID_PROTOCOL", path + ".degraded must be a boolean")
         hits = source.get("hits")
         if hits is not None and not _non_negative_int(hits):
             _fail("INVALID_PROTOCOL", path + ".hits must be null or a non-negative integer")

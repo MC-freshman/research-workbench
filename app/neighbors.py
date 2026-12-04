@@ -58,10 +58,16 @@ def find_neighbors(query, max_neighbors=8):
         try:
             return {"source": name, "status": "ok", "result": function()}
         except Exception as exc:  # noqa: BLE001
-            return {"source": name, "status": "error", "error": repr(exc)[:300]}
+            row = {"source": name, "status": "error", "error": repr(exc)[:300]}
+            attempts = getattr(exc, "attempts", 0)
+            if attempts:
+                row["retries"] = max(0, int(attempts) - 1)
+                row["degraded"] = True
+            return row
 
     def add(source_row):
-        sources.append({key: source_row.get(key) for key in ("source", "status", "error")})
+        sources.append({key: source_row.get(key) for key in
+                        ("source", "status", "error", "retries", "degraded")})
 
     if not query:
         return {"query": "", "sources": [], "neighbors": [], "insufficient": True}
@@ -115,7 +121,8 @@ def find_neighbors(query, max_neighbors=8):
                  lambda: semanticscholar.search_papers(query, limit=max_neighbors))
     if s2["status"] == "error":
         s2 = {"source": "semanticscholar", "status": "unavailable",
-              "error": s2.get("error")}
+              "error": s2.get("error"), "retries": s2.get("retries", 0),
+              "degraded": True}
     add(s2)
     if s2["status"] == "ok":
         for paper in s2["result"]["papers"]:
@@ -163,7 +170,12 @@ def _attempt(name, function):
     try:
         return {"source": name, "status": "ok", "result": function()}
     except Exception as exc:  # noqa: BLE001
-        return {"source": name, "status": "error", "error": repr(exc)[:300]}
+        row = {"source": name, "status": "error", "error": repr(exc)[:300]}
+        attempts = getattr(exc, "attempts", 0)
+        if attempts:
+            row["retries"] = max(0, int(attempts) - 1)
+            row["degraded"] = True
+        return row
 
 
 def _merge_sources(rows):
@@ -187,7 +199,8 @@ def _search_once(query, per_source, include_code):
     records, sources = [], []
 
     def add(row):
-        sources.append({key: row.get(key) for key in ("source", "status", "error")})
+        sources.append({key: row.get(key) for key in
+                        ("source", "status", "error", "retries", "degraded")})
 
     oa = _attempt("openalex", lambda: openalex.search(query, per_page=per_source))
     add(oa)
@@ -240,7 +253,8 @@ def _search_once(query, per_source, include_code):
                   lambda: semanticscholar.search_papers(query, limit=per_source))
     if s2["status"] == "error":
         s2 = {"source": "semanticscholar", "status": "unavailable",
-              "error": s2.get("error")}
+              "error": s2.get("error"), "retries": s2.get("retries", 0),
+              "degraded": True}
     add(s2)
     if s2["status"] == "ok":
         for paper in s2["result"]["papers"]:
