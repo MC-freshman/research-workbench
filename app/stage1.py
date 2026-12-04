@@ -236,6 +236,10 @@ def _extraction_section(extraction):
     literal = int(extraction.get("droppedByLiteralCheck") or 0)
     invalid = int(extraction.get("schemaInvalid") or 0)
     lines = ["## 抽取质量", ""]
+    if extraction.get("historical"):
+        lines.append("- 本报告由历史数据回填；原 run 未记录抽取返回/丢弃分项，无法回填合规率。")
+        lines.append("- 如需该指标，请重跑阶段一；回填不伪造历史统计。")
+        return lines
     if extracted == 0:
         lines.append("- 本轮没有可统计的抽取结果（未启用模型或无可用正文）。")
         return lines

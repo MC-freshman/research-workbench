@@ -37,7 +37,7 @@ SOURCE_STATUS_CN = {"ok": "可用", "unavailable": "不可用", "skipped": "跳�
 RISK_CN = {"high": "高", "medium": "中", "low": "低"}
 EXPERIMENT_STATE_CN = {"passed": "通过", "failed": "失败", "negative": "负例成立", "not-run": "未运行"}
 VERDICT_CN = {"proceed": "继续写作", "revise": "改题", "augment": "补实验", "stop": "停止"}
-COMPARE_LEVEL_CN = {"abstract-only": "仅摘要"}
+COMPARE_LEVEL_CN = {"abstract-only": "仅摘要", "fulltext": "全文", "mixed": "混合"}
 
 
 def _add_usage(total, usage):
@@ -245,8 +245,15 @@ def _diff_section(diff):
             (row["difference"] or "")[:100].replace("|", "/")))
     lines += ["", "整体撞题风险：%s；%s" % (
         RISK_CN.get(diff.get("overallRisk"), diff.get("overallRisk")), diff.get("summary")), ""]
-    lines.append("注：本轮邻居均来自标题/摘要检索，比较层级为 abstract-only，无法排除方法级重合；"
-                 "其中 %d 条原判 low 已按下限提升为 medium。" % int(diff.get("raisedCount") or 0))
+    fulltext = sum(1 for row in diff["rows"] if row.get("compareLevel") == "fulltext")
+    abstract = len(diff["rows"]) - fulltext
+    if fulltext:
+        lines.append("注：%d 条使用全文贡献比较，%d 条仅摘要比较；仅摘要条目无法排除方法级重合。"
+                     "其中 %d 条原判 low 已按下限提升为 medium。" % (
+                         fulltext, abstract, int(diff.get("raisedCount") or 0)))
+    else:
+        lines.append("注：本轮邻居均为标题/摘要比较，比较层级为 abstract-only，无法排除方法级重合；"
+                     "其中 %d 条原判 low 已按下限提升为 medium。" % int(diff.get("raisedCount") or 0))
     lines.append("")
     return lines
 
@@ -266,8 +273,10 @@ def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
         "## 结论摘要",
         "",
         "- 候选问题：%s" % candidate["payload"]["problemStatement"][:160],
-        "- 整体撞题风险：%s（仅摘要比较，无法排除方法级重合）" % (
-            RISK_CN.get(diff.get("overallRisk"), diff.get("overallRisk"))),
+        "- 整体撞题风险：%s（%s）" % (
+            RISK_CN.get(diff.get("overallRisk"), diff.get("overallRisk")),
+            "含全文比较" if any(row.get("compareLevel") == "fulltext"
+                               for row in diff.get("rows") or []) else "仅摘要比较，无法排除方法级重合"),
         "- 最小实验：%s" % EXPERIMENT_STATE_CN.get(experiment_state, experiment_state),
         "- 决策：%s" % VERDICT_CN.get(verdict, verdict),
         "- CCF 适配：%s（provisional，目录 %s）" % (ccf_result["rank"], catalog.get("completeness")),
