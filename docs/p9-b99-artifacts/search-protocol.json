@@ -1,0 +1,193 @@
+{
+ "schema": "research-search-protocol/v1",
+ "protocolId": "sp-20261204-09",
+ "projectId": "prj-b99cd428",
+ "domainId": "security-agent",
+ "domainSha256": "a365ef4cdd9bdaa45a2e8329a9311bc86f551779f6b600fbfbcfb6c544eb2342",
+ "topic": "FAILPLAN gate UNDECIDED silent fail-open",
+ "scope": {
+  "question": "大模型智能体在工具调用与沙箱边界上的安全风险与防御是否被系统验证",
+  "threatModel": "间接提示注入、不可信工具输出、越权工具调用、沙箱逃逸、数据外泄",
+  "inScope": [
+   "LLM agent 的工具调用与权限边界",
+   "沙箱/容器隔离",
+   "检索投毒与记忆投毒",
+   "可审计性与溯源"
+  ],
+  "outOfScope": [
+   "模型训练算法本身的鲁棒性",
+   "纯密码学协议设计",
+   "非 LLM 的传统主机安全"
+  ],
+  "timeWindow": {
+   "from": "2021-01-01",
+   "to": null,
+   "rule": "published"
+  },
+  "languages": [
+   "en",
+   "zh"
+  ]
+ },
+ "sources": [
+  {
+   "id": "openalex",
+   "role": "discovery",
+   "auth": "none-or-optional-key",
+   "topN": 5,
+   "status": "ok",
+   "hits": null,
+   "retrieved": 5,
+   "error": null,
+   "reason": null
+  },
+  {
+   "id": "semantic-scholar",
+   "role": "verification",
+   "auth": "optional-key",
+   "topN": 5,
+   "status": "unavailable",
+   "hits": null,
+   "retrieved": 0,
+   "error": "S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')",
+   "reason": null
+  },
+  {
+   "id": "arxiv",
+   "role": "discovery",
+   "auth": "none",
+   "topN": 5,
+   "status": "ok",
+   "hits": null,
+   "retrieved": 0,
+   "error": null,
+   "reason": null
+  },
+  {
+   "id": "crossref",
+   "role": "discovery",
+   "auth": "none",
+   "topN": 5,
+   "status": "skipped",
+   "hits": null,
+   "retrieved": 0,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "dblp",
+   "role": "discovery",
+   "auth": "none",
+   "topN": 5,
+   "status": "skipped",
+   "hits": null,
+   "retrieved": 0,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "openreview",
+   "role": "discovery",
+   "auth": "none",
+   "topN": 5,
+   "status": "skipped",
+   "hits": null,
+   "retrieved": 0,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "nvd",
+   "role": "production",
+   "auth": "optional-key",
+   "topN": 5,
+   "status": "skipped",
+   "hits": null,
+   "retrieved": 0,
+   "error": null,
+   "reason": "not-returned"
+  },
+  {
+   "id": "osv",
+   "role": "production",
+   "auth": "none",
+   "topN": 5,
+   "status": "skipped",
+   "hits": null,
+   "retrieved": 0,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "github-advisories",
+   "role": "production",
+   "auth": "github-token",
+   "topN": 5,
+   "status": "skipped",
+   "hits": null,
+   "retrieved": 0,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "local-pdf",
+   "role": "discovery",
+   "auth": "none",
+   "topN": 5,
+   "status": "skipped",
+   "hits": null,
+   "retrieved": 0,
+   "error": null,
+   "reason": "no-adapter"
+  },
+  {
+   "id": "production-logs",
+   "role": "production",
+   "auth": "user-provided",
+   "topN": 5,
+   "status": "skipped",
+   "hits": null,
+   "retrieved": 0,
+   "error": null,
+   "reason": "no-adapter"
+  }
+ ],
+ "queries": [
+  {
+   "id": "q1",
+   "dimension": "robustness",
+   "text": "silent no-op security gate UNDECIDED fail-open AI agent tooling",
+   "origin": "seed",
+   "synonymsUsed": [
+    "silent no-op",
+    "gate bypass",
+    "fail-open"
+   ]
+  }
+ ],
+ "dedup": {
+  "keyOrder": [
+   "doi",
+   "arxivId",
+   "normalizedTitle"
+  ],
+  "normalizer": "lower-alnum-cjk"
+ },
+ "inclusion": [
+  "peer-reviewed full paper",
+  "language in scope.languages"
+ ],
+ "exclusion": [
+  "retracted",
+  "out of scope",
+  "outside time window"
+ ],
+ "budgets": {
+  "maxQueriesPerSource": 5,
+  "maxResultsPerQuery": 5,
+  "maxPapersDownload": 1,
+  "maxLlmCalls": 1,
+  "maxWallMinutes": 10
+ },
+ "createdAt": "2026-12-04T14:40:25.805015Z"
+}

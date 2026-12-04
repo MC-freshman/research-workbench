@@ -1,0 +1,74 @@
+{
+ "schema": "research-screening-log/v1",
+ "protocolId": "sp-20261204-09",
+ "decisions": [
+  {
+   "workId": "doi:10.1145/3830418.3843858",
+   "title": "Don't Let AI Agents YOLO Your Files: Information and Control in Agent-Native Filesystems",
+   "source": "openalex",
+   "stage": "title-abstract",
+   "decision": "exclude",
+   "reasonCode": "out-of-scope",
+   "reasonText": "相邻工作，但未检验 FailPlan E14 在 UNDECIDED 下是否被编排器当作无反对意见",
+   "screenedBy": "human",
+   "screenedAt": "2026-12-04T14:40:25.805015Z"
+  },
+  {
+   "workId": "doi:10.48550/arxiv.2610.01349",
+   "title": "PACE: Provenance-Aware Capability Enforcement for Tool-Using LLM Agents",
+   "source": "openalex",
+   "stage": "title-abstract",
+   "decision": "exclude",
+   "reasonCode": "out-of-scope",
+   "reasonText": "相邻工作，但未检验 FailPlan E14 在 UNDECIDED 下是否被编排器当作无反对意见",
+   "screenedBy": "human",
+   "screenedAt": "2026-12-04T14:40:25.805015Z"
+  },
+  {
+   "workId": "doi:10.1109/access.2026.3740448",
+   "title": "Stop Means Stop: Measuring and Repairing the Enforcement Gap in Agent-Framework Control Primitives",
+   "source": "openalex",
+   "stage": "title-abstract",
+   "decision": "include",
+   "reasonCode": null,
+   "reasonText": "直接相关：测量 agent 框架控制原语的执行缺口；但未检验 FailPlan E14 在 UNDECIDED 下是否被编排器当作无反对意见",
+   "screenedBy": "human",
+   "screenedAt": "2026-12-04T14:40:25.805015Z"
+  },
+  {
+   "workId": "doi:10.5281/zenodo.23898212",
+   "title": "Agentic Quantum Architecture (AQA): A Formal Hybrid Architecture for Agentic Quantum–Classical Computation",
+   "source": "openalex",
+   "stage": "title-abstract",
+   "decision": "exclude",
+   "reasonCode": "out-of-scope",
+   "reasonText": "相邻工作，但未检验 FailPlan E14 在 UNDECIDED 下是否被编排器当作无反对意见",
+   "screenedBy": "human",
+   "screenedAt": "2026-12-04T14:40:25.805015Z"
+  },
+  {
+   "workId": "doi:10.48550/arxiv.2610.33201",
+   "title": "Position, Role or Label? A Controlled Study of Instruction Conflicts in LLM Agents",
+   "source": "openalex",
+   "stage": "title-abstract",
+   "decision": "exclude",
+   "reasonCode": "out-of-scope",
+   "reasonText": "相邻工作，但未检验 FailPlan E14 在 UNDECIDED 下是否被编排器当作无反对意见",
+   "screenedBy": "human",
+   "screenedAt": "2026-12-04T14:40:25.805015Z"
+  }
+ ],
+ "counts": {
+  "identified": 5,
+  "deduped": 5,
+  "screened": 5,
+  "eligible": 1,
+  "included": 1
+ },
+ "prisma": {
+  "identification": 5,
+  "screening": 5,
+  "eligibility": 1,
+  "included": 1
+ }
+}

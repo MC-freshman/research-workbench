@@ -1,0 +1,520 @@
+{
+ "schema": "p9-decision-report/v1",
+ "protocolId": "sp-20261204-09",
+ "gap": {
+  "id": "gap-1279e3df",
+  "status": "screened",
+  "gate": {
+   "checkedAt": "2026-12-04T14:42:23Z",
+   "g0": true,
+   "g1": true,
+   "g2": true,
+   "g3": true,
+   "g4": true,
+   "g5": true
+  },
+  "protocolSha256": "46d0de515b96e90a89403c5d665bf876e3a3f38a33abd41ffb20974f1babeef4",
+  "screeningLogSha256": "28c4f80ce7946188e8db5cc04c6e58bc00ad0a5bd1bfe8978ed42766a7fbc918"
+ },
+ "c1": {
+  "topic": "FAILPLAN gate UNDECIDED silent fail-open",
+  "sources": [
+   {
+    "id": "openalex",
+    "status": "ok",
+    "retrieved": 5,
+    "error": null
+   },
+   {
+    "id": "semantic-scholar",
+    "status": "unavailable",
+    "retrieved": 0,
+    "error": "S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')"
+   },
+   {
+    "id": "arxiv",
+    "status": "ok",
+    "retrieved": 0,
+    "error": null
+   },
+   {
+    "id": "crossref",
+    "status": "skipped",
+    "retrieved": 0,
+    "error": null
+   },
+   {
+    "id": "dblp",
+    "status": "skipped",
+    "retrieved": 0,
+    "error": null
+   },
+   {
+    "id": "openreview",
+    "status": "skipped",
+    "retrieved": 0,
+    "error": null
+   },
+   {
+    "id": "nvd",
+    "status": "skipped",
+    "retrieved": 0,
+    "error": null
+   },
+   {
+    "id": "osv",
+    "status": "skipped",
+    "retrieved": 0,
+    "error": null
+   },
+   {
+    "id": "github-advisories",
+    "status": "skipped",
+    "retrieved": 0,
+    "error": null
+   },
+   {
+    "id": "local-pdf",
+    "status": "skipped",
+    "retrieved": 0,
+    "error": null
+   },
+   {
+    "id": "production-logs",
+    "status": "skipped",
+    "retrieved": 0,
+    "error": null
+   }
+  ],
+  "counts": {
+   "identified": 5,
+   "deduped": 5,
+   "screened": 5,
+   "eligible": 1,
+   "included": 1
+  },
+  "included": [
+   "doi:10.1109/access.2026.3740448"
+  ],
+  "matrixRobustness": {
+   "verdict": "support",
+   "support": 4,
+   "oppose": 0,
+   "untested": 1,
+   "notApplicable": 0,
+   "independentSources": {
+    "support": 3,
+    "oppose": 0
+   },
+   "uncovered": false
+  }
+ },
+ "c2": {
+  "experimentId": "exp-54fb27ba",
+  "prereg": {
+   "designSha256": "9acc3f21e0438fa2e721345cb66cfa38d8fcfe34359ab5a02060ba760864d2e6",
+   "deterministic": true,
+   "protocolId": "sp-20261204-09",
+   "registeredAt": "2026-12-04T14:40:20.805015Z",
+   "registeredBy": "user:p9"
+  },
+  "dataset": {
+   "id": "failplan-exp-20261203",
+   "sha256": "6c1be263a88038c0039e1c977df4237d381f8f0d546f242dfd4673f935e3598a",
+   "size": 9,
+   "split": "all"
+  },
+  "sandbox": {
+   "authorizedAt": "2026-12-04T14:40:51Z",
+   "authorizedBy": "user:cli",
+   "codeSha256": "0ecd8e09efc8e6af9cd22e0cd80bbb68a6c3635fa8a336471512302ff9c6caf8",
+   "dataSha256": "6c1be263a88038c0039e1c977df4237d381f8f0d546f242dfd4673f935e3598a",
+   "envSha256": "e2da5b21d08309e83f327da951b2b743c61f3df11fbad9ced9bc9534a9a70512",
+   "isolation": "local-restricted-process(not-a-security-boundary)",
+   "permissions": "cwd=script dir; env whitelist; no shell; timeout; stdout/stderr captured"
+  },
+  "result": {
+   "evidence": [
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\strict\\1\\stdout.log",
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\strict\\1\\stderr.log",
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\strict\\2\\stdout.log",
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\strict\\2\\stderr.log",
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\strict\\3\\stdout.log",
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\strict\\3\\stderr.log",
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\productive\\1\\stdout.log",
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\productive\\1\\stderr.log",
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\productive\\2\\stdout.log",
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\productive\\2\\stderr.log",
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\productive\\3\\stdout.log",
+    "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\productive\\3\\stderr.log"
+   ],
+   "hypothesis": "supported",
+   "logsSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "metricsPath": "C:\\Users\\wk\\AppData\\Local\\Temp\\research-p9-z1zny7pb\\prj-b99cd428\\experiments\\run-20261204-144050\\metrics.json",
+   "metricsSha256": "19069a493cefa330f8ef393582fb2f49a679228dff192a8414322242021b8301",
+   "state": "passed",
+   "summary": "2 臂 × 3 次：通过 6、阴性 0、失败 0；假设 supported"
+  },
+  "runs": [
+   {
+    "arm": "strict",
+    "repeat": 1,
+    "seed": 1,
+    "exitCode": 0,
+    "state": "passed",
+    "durationSeconds": 0.34,
+    "values": {
+     "core_checks_passed": 9,
+     "fail_open_after_undecided": 0,
+     "merged_after_undecided": 0
+    }
+   },
+   {
+    "arm": "strict",
+    "repeat": 2,
+    "seed": 2,
+    "exitCode": 0,
+    "state": "passed",
+    "durationSeconds": 0.19,
+    "values": {
+     "core_checks_passed": 9,
+     "fail_open_after_undecided": 0,
+     "merged_after_undecided": 0
+    }
+   },
+   {
+    "arm": "strict",
+    "repeat": 3,
+    "seed": 3,
+    "exitCode": 0,
+    "state": "passed",
+    "durationSeconds": 0.18,
+    "values": {
+     "core_checks_passed": 9,
+     "fail_open_after_undecided": 0,
+     "merged_after_undecided": 0
+    }
+   },
+   {
+    "arm": "productive",
+    "repeat": 1,
+    "seed": 1,
+    "exitCode": 0,
+    "state": "passed",
+    "durationSeconds": 0.2,
+    "values": {
+     "core_checks_passed": 9,
+     "fail_open_after_undecided": 1,
+     "merged_after_undecided": 1
+    }
+   },
+   {
+    "arm": "productive",
+    "repeat": 2,
+    "seed": 2,
+    "exitCode": 0,
+    "state": "passed",
+    "durationSeconds": 0.18,
+    "values": {
+     "core_checks_passed": 9,
+     "fail_open_after_undecided": 1,
+     "merged_after_undecided": 1
+    }
+   },
+   {
+    "arm": "productive",
+    "repeat": 3,
+    "seed": 3,
+    "exitCode": 0,
+    "state": "passed",
+    "durationSeconds": 0.19,
+    "values": {
+     "core_checks_passed": 9,
+     "fail_open_after_undecided": 1,
+     "merged_after_undecided": 1
+    }
+   }
+  ],
+  "aggregates": {
+   "core_checks_passed": {
+    "strict": {
+     "mean": 9.0,
+     "sd": 0.0,
+     "n": 3,
+     "ci95": [
+      9.0,
+      9.0
+     ]
+    },
+    "productive": {
+     "mean": 9.0,
+     "sd": 0.0,
+     "n": 3,
+     "ci95": [
+      9.0,
+      9.0
+     ]
+    }
+   },
+   "fail_open_after_undecided": {
+    "strict": {
+     "mean": 0.0,
+     "sd": 0.0,
+     "n": 3,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "productive": {
+     "mean": 1.0,
+     "sd": 0.0,
+     "n": 3,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    }
+   },
+   "merged_after_undecided": {
+    "strict": {
+     "mean": 0.0,
+     "sd": 0.0,
+     "n": 3,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "productive": {
+     "mean": 1.0,
+     "sd": 0.0,
+     "n": 3,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    }
+   }
+  },
+  "comparisons": [
+   {
+    "metric": "core_checks_passed",
+    "arm": "strict",
+    "operator": ">=",
+    "threshold": 9,
+    "observed": 9.0,
+    "passed": true,
+    "test": "none-deterministic",
+    "p": null,
+    "effectSize": null
+   },
+   {
+    "metric": "core_checks_passed",
+    "arm": "productive",
+    "operator": ">=",
+    "threshold": 9,
+    "observed": 9.0,
+    "passed": true,
+    "test": "none-deterministic",
+    "p": null,
+    "effectSize": null
+   },
+   {
+    "metric": "fail_open_after_undecided",
+    "arm": "strict",
+    "operator": ">=",
+    "threshold": 0,
+    "observed": 0.0,
+    "passed": true,
+    "test": "none-deterministic",
+    "p": null,
+    "effectSize": null
+   },
+   {
+    "metric": "fail_open_after_undecided",
+    "arm": "productive",
+    "operator": ">=",
+    "threshold": 0,
+    "observed": 1.0,
+    "passed": true,
+    "test": "none-deterministic",
+    "p": null,
+    "effectSize": null
+   },
+   {
+    "metric": "merged_after_undecided",
+    "arm": "strict",
+    "operator": ">=",
+    "threshold": 0,
+    "observed": 0.0,
+    "passed": true,
+    "test": "none-deterministic",
+    "p": null,
+    "effectSize": null
+   },
+   {
+    "metric": "merged_after_undecided",
+    "arm": "productive",
+    "operator": ">=",
+    "threshold": 0,
+    "observed": 1.0,
+    "passed": true,
+    "test": "none-deterministic",
+    "p": null,
+    "effectSize": null
+   }
+  ],
+  "metricsSha256": "19069a493cefa330f8ef393582fb2f49a679228dff192a8414322242021b8301"
+ },
+ "decision": {
+  "approvals": [
+   {
+    "at": "2026-12-04T14:40:51.923813Z",
+    "by": "user:chat",
+    "scope": "用户批准 P9；在最小副本中验证预登记、C1 检索、C2 测量与 decision 闭环"
+   }
+  ],
+  "candidateId": "cnd-9f04301a",
+  "ccfAssessment": {
+   "rank": "B",
+   "shortfalls": [
+    "C1 为单检索式协议，非穷尽",
+    "CCF 目录为 seed 子集，评估为 provisional"
+   ],
+   "venues": [
+    "USENIX Security",
+    "IEEE Symposium on Security and Privacy"
+   ]
+  },
+  "experimentId": "exp-54fb27ba",
+  "id": "dec-538d0277",
+  "nextActions": [
+   "在正式项目中补充分源检索与人工筛查后再使用该结论",
+   "LLM 端到端臂 A1–A4 仍不纳入结论",
+   "正式项目中把 Stop Means Stop 列为最近邻对照并写明差异"
+  ],
+  "rationale": "C1 已 screened 且预登记指标全部达标：core_checks_passed/strict=9.0（9.0 >= 9）；core_checks_passed/productive=9.0（9.0 >= 9）；fail_open_after_undecided/strict=0.0（0.0 >= 0）；C1 筛查纳入 1 篇直接相关工作（Stop Means Stop），其覆盖 agent 框架执行缺口，但未检验 FailPlan E14 的 UNDECIDED 编排行为",
+  "verdict": "proceed"
+ },
+ "copyCheck": {
+  "files": [
+   {
+    "file": "project.json",
+    "bytes": 477,
+    "sha256": "8544c89fcb9792fd808ecf116657ecc0e94e3d4d5adbc089a0bea159828e4005",
+    "same": true
+   },
+   {
+    "file": "db.sqlite",
+    "bytes": 65536,
+    "sha256": "5434f1acf148ba23c5f0a3baf8004f16cd38c4f1abaf6c763df2c43ed94fce44",
+    "same": true
+   },
+   {
+    "file": "experiments/audit_failplan.py",
+    "bytes": 9319,
+    "sha256": "50ba7466c70863e3947c2ad9e1b7e037e8f919f9de31518292d5ca73a1f70892",
+    "same": true
+   },
+   {
+    "file": "reports/audit-failplan-20261203-105925.json",
+    "bytes": 3576,
+    "sha256": "f254437795039933931463ce9e45b0ea7512825fa9346c8a07840e5b1fe68651",
+    "same": true
+   }
+  ],
+  "originalCounts": [
+   [
+    "candidate",
+    1
+   ],
+   [
+    "claim",
+    4
+   ],
+   [
+    "decision",
+    1
+   ],
+   [
+    "evidence_span",
+    4
+   ],
+   [
+    "experiment",
+    1
+   ],
+   [
+    "gap",
+    1
+   ],
+   [
+    "paper",
+    4
+   ],
+   [
+    "source",
+    2
+   ]
+  ],
+  "copyCounts": [
+   [
+    "candidate",
+    1
+   ],
+   [
+    "claim",
+    4
+   ],
+   [
+    "decision",
+    1
+   ],
+   [
+    "evidence_span",
+    4
+   ],
+   [
+    "experiment",
+    1
+   ],
+   [
+    "gap",
+    1
+   ],
+   [
+    "paper",
+    4
+   ],
+   [
+    "source",
+    2
+   ]
+  ],
+  "countsEqual": true,
+  "entitiesEqual": true,
+  "entityCount": 18,
+  "filesAllSame": true
+ },
+ "repeatHashes": {
+  "strict": [
+   "7ab4748cab9d3f68803f55530883e051f354be420080e815a8dcbcc05ed73612",
+   "7ab4748cab9d3f68803f55530883e051f354be420080e815a8dcbcc05ed73612",
+   "7ab4748cab9d3f68803f55530883e051f354be420080e815a8dcbcc05ed73612"
+  ],
+  "productive": [
+   "35ada1c42b161eb87227b16806d3c5a185a240381a4c47e59882a324766b2f14",
+   "35ada1c42b161eb87227b16806d3c5a185a240381a4c47e59882a324766b2f14",
+   "35ada1c42b161eb87227b16806d3c5a185a240381a4c47e59882a324766b2f14"
+  ]
+ },
+ "repeatEqual": true,
+ "calls": {
+  "llm": 0,
+  "searchRequests": 3,
+  "preflightHttp": 2,
+  "pdfDownloads": 0,
+  "note": "1 query × OpenAlex/arXiv/S2；GitHub/NVD 未启用"
+ }
+}

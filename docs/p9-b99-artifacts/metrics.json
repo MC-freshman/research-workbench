@@ -1,0 +1,224 @@
+{
+ "schema": "research-metrics/v1",
+ "experimentId": "exp-54fb27ba",
+ "designSha256": "9acc3f21e0438fa2e721345cb66cfa38d8fcfe34359ab5a02060ba760864d2e6",
+ "startedAt": "2026-12-04T14:40:50.343710Z",
+ "finishedAt": "2026-12-04T14:40:51.856016Z",
+ "environment": {
+  "python": "3.12.4",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "codeSha256": "0ecd8e09efc8e6af9cd22e0cd80bbb68a6c3635fa8a336471512302ff9c6caf8",
+  "dataSha256": "6c1be263a88038c0039e1c977df4237d381f8f0d546f242dfd4673f935e3598a"
+ },
+ "runs": [
+  {
+   "arm": "strict",
+   "repeat": 1,
+   "seed": 1,
+   "exitCode": 0,
+   "state": "passed",
+   "durationSeconds": 0.34,
+   "values": {
+    "core_checks_passed": 9,
+    "fail_open_after_undecided": 0,
+    "merged_after_undecided": 0
+   }
+  },
+  {
+   "arm": "strict",
+   "repeat": 2,
+   "seed": 2,
+   "exitCode": 0,
+   "state": "passed",
+   "durationSeconds": 0.19,
+   "values": {
+    "core_checks_passed": 9,
+    "fail_open_after_undecided": 0,
+    "merged_after_undecided": 0
+   }
+  },
+  {
+   "arm": "strict",
+   "repeat": 3,
+   "seed": 3,
+   "exitCode": 0,
+   "state": "passed",
+   "durationSeconds": 0.18,
+   "values": {
+    "core_checks_passed": 9,
+    "fail_open_after_undecided": 0,
+    "merged_after_undecided": 0
+   }
+  },
+  {
+   "arm": "productive",
+   "repeat": 1,
+   "seed": 1,
+   "exitCode": 0,
+   "state": "passed",
+   "durationSeconds": 0.2,
+   "values": {
+    "core_checks_passed": 9,
+    "fail_open_after_undecided": 1,
+    "merged_after_undecided": 1
+   }
+  },
+  {
+   "arm": "productive",
+   "repeat": 2,
+   "seed": 2,
+   "exitCode": 0,
+   "state": "passed",
+   "durationSeconds": 0.18,
+   "values": {
+    "core_checks_passed": 9,
+    "fail_open_after_undecided": 1,
+    "merged_after_undecided": 1
+   }
+  },
+  {
+   "arm": "productive",
+   "repeat": 3,
+   "seed": 3,
+   "exitCode": 0,
+   "state": "passed",
+   "durationSeconds": 0.19,
+   "values": {
+    "core_checks_passed": 9,
+    "fail_open_after_undecided": 1,
+    "merged_after_undecided": 1
+   }
+  }
+ ],
+ "aggregates": {
+  "core_checks_passed": {
+   "strict": {
+    "mean": 9.0,
+    "sd": 0.0,
+    "n": 3,
+    "ci95": [
+     9.0,
+     9.0
+    ]
+   },
+   "productive": {
+    "mean": 9.0,
+    "sd": 0.0,
+    "n": 3,
+    "ci95": [
+     9.0,
+     9.0
+    ]
+   }
+  },
+  "fail_open_after_undecided": {
+   "strict": {
+    "mean": 0.0,
+    "sd": 0.0,
+    "n": 3,
+    "ci95": [
+     0.0,
+     0.0
+    ]
+   },
+   "productive": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "n": 3,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   }
+  },
+  "merged_after_undecided": {
+   "strict": {
+    "mean": 0.0,
+    "sd": 0.0,
+    "n": 3,
+    "ci95": [
+     0.0,
+     0.0
+    ]
+   },
+   "productive": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "n": 3,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   }
+  }
+ },
+ "comparisons": [
+  {
+   "metric": "core_checks_passed",
+   "arm": "strict",
+   "operator": ">=",
+   "threshold": 9,
+   "observed": 9.0,
+   "passed": true,
+   "test": "none-deterministic",
+   "p": null,
+   "effectSize": null
+  },
+  {
+   "metric": "core_checks_passed",
+   "arm": "productive",
+   "operator": ">=",
+   "threshold": 9,
+   "observed": 9.0,
+   "passed": true,
+   "test": "none-deterministic",
+   "p": null,
+   "effectSize": null
+  },
+  {
+   "metric": "fail_open_after_undecided",
+   "arm": "strict",
+   "operator": ">=",
+   "threshold": 0,
+   "observed": 0.0,
+   "passed": true,
+   "test": "none-deterministic",
+   "p": null,
+   "effectSize": null
+  },
+  {
+   "metric": "fail_open_after_undecided",
+   "arm": "productive",
+   "operator": ">=",
+   "threshold": 0,
+   "observed": 1.0,
+   "passed": true,
+   "test": "none-deterministic",
+   "p": null,
+   "effectSize": null
+  },
+  {
+   "metric": "merged_after_undecided",
+   "arm": "strict",
+   "operator": ">=",
+   "threshold": 0,
+   "observed": 0.0,
+   "passed": true,
+   "test": "none-deterministic",
+   "p": null,
+   "effectSize": null
+  },
+  {
+   "metric": "merged_after_undecided",
+   "arm": "productive",
+   "operator": ">=",
+   "threshold": 0,
+   "observed": 1.0,
+   "passed": true,
+   "test": "none-deterministic",
+   "p": null,
+   "effectSize": null
+  }
+ ],
+ "limitations": []
+}

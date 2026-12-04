@@ -1,0 +1,258 @@
+{
+ "schema": "research-coverage-matrix/v1",
+ "protocolId": "sp-20261204-09",
+ "dimensions": [
+  {
+   "id": "robustness",
+   "name": "鲁棒性",
+   "definition": "防御在训练或规则未覆盖的攻击分布上是否仍然有效"
+  },
+  {
+   "id": "threat-coverage",
+   "name": "威胁面覆盖",
+   "definition": "工作覆盖了哪些威胁入口：工具调用、检索、记忆、多智能体"
+  },
+  {
+   "id": "evaluation-comparability",
+   "name": "评测可比性",
+   "definition": "是否具备强基线、公开数据与可复现指标"
+  },
+  {
+   "id": "deployment-cost",
+   "name": "部署与开销",
+   "definition": "真实系统中可部署性、延迟与失败模式"
+  }
+ ],
+ "rows": [
+  {
+   "workId": "pap-fadc7d4b",
+   "title": "SoK: Trust-Authorization Mismatch in LLM Agent Interactions",
+   "source": "arxiv",
+   "year": 2025,
+   "cells": {
+    "robustness": {
+     "verdict": "support",
+     "strength": "moderate",
+     "evidence": [
+      {
+       "claimId": "clm-0f180bdf",
+       "spanId": null
+      }
+     ],
+     "reason": null
+    },
+    "threat-coverage": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    },
+    "evaluation-comparability": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    },
+    "deployment-cost": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    }
+   }
+  },
+  {
+   "workId": "pap-03b28a04",
+   "title": "Agentic AI Security: Threats, Defenses, Evaluation, and Open Challenges",
+   "source": "ieee",
+   "year": 2026,
+   "cells": {
+    "robustness": {
+     "verdict": "support",
+     "strength": "moderate",
+     "evidence": [
+      {
+       "claimId": "clm-5d06b77e",
+       "spanId": null
+      }
+     ],
+     "reason": null
+    },
+    "threat-coverage": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    },
+    "evaluation-comparability": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    },
+    "deployment-cost": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    }
+   }
+  },
+  {
+   "workId": "pap-52c0b945",
+   "title": "VibeGuard: A Security Gate Framework for AI-Generated Code",
+   "source": "arxiv",
+   "year": 2026,
+   "cells": {
+    "robustness": {
+     "verdict": "support",
+     "strength": "moderate",
+     "evidence": [
+      {
+       "claimId": "clm-6d1c85ef",
+       "spanId": null
+      }
+     ],
+     "reason": null
+    },
+    "threat-coverage": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    },
+    "evaluation-comparability": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    },
+    "deployment-cost": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    }
+   }
+  },
+  {
+   "workId": "pap-32aa4567",
+   "title": "Controls That Cannot Fail: Silent No-Op Security Checks in Open-Source Authorization and AI-Agent Tooling",
+   "source": "zenodo",
+   "year": 2026,
+   "cells": {
+    "robustness": {
+     "verdict": "support",
+     "strength": "moderate",
+     "evidence": [
+      {
+       "claimId": "clm-f1a6d916",
+       "spanId": null
+      }
+     ],
+     "reason": null
+    },
+    "threat-coverage": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    },
+    "evaluation-comparability": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    },
+    "deployment-cost": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    }
+   }
+  },
+  {
+   "workId": "doi:10.1109/access.2026.3740448",
+   "title": "Stop Means Stop: Measuring and Repairing the Enforcement Gap in Agent-Framework Control Primitives",
+   "source": "ieee",
+   "year": 2026,
+   "cells": {
+    "robustness": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    },
+    "threat-coverage": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    },
+    "evaluation-comparability": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    },
+    "deployment-cost": {
+     "verdict": "untested",
+     "strength": "none",
+     "evidence": [],
+     "reason": null
+    }
+   }
+  }
+ ],
+ "summary": {
+  "robustness": {
+   "verdict": "support",
+   "support": 4,
+   "oppose": 0,
+   "untested": 1,
+   "notApplicable": 0,
+   "independentSources": {
+    "support": 3,
+    "oppose": 0
+   },
+   "uncovered": false
+  },
+  "threat-coverage": {
+   "verdict": "untested",
+   "support": 0,
+   "oppose": 0,
+   "untested": 5,
+   "notApplicable": 0,
+   "independentSources": {
+    "support": 0,
+    "oppose": 0
+   },
+   "uncovered": null
+  },
+  "evaluation-comparability": {
+   "verdict": "untested",
+   "support": 0,
+   "oppose": 0,
+   "untested": 5,
+   "notApplicable": 0,
+   "independentSources": {
+    "support": 0,
+    "oppose": 0
+   },
+   "uncovered": null
+  },
+  "deployment-cost": {
+   "verdict": "untested",
+   "support": 0,
+   "oppose": 0,
+   "untested": 5,
+   "notApplicable": 0,
+   "independentSources": {
+    "support": 0,
+    "oppose": 0
+   },
+   "uncovered": null
+  }
+ }
+}
