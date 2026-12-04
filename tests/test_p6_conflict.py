@@ -104,5 +104,83 @@ class P6ConflictTest(unittest.TestCase):
             self.assertIn("claim.conflict", actions)
 
 
+DOMAIN = {
+    "synonymGroups": [{"canonical": "prompt injection", "aliases": ["提示注入"]}],
+    "terms": {"objects": ["tool permission"]},
+}
+
+
+def pair_claim(claim_id, paper, text, tags=None, kind="result"):
+    payload = claim_payload(status="unverified", paperId=paper, text=text, kind=kind)
+    if tags:
+        payload["tags"] = tags
+    return {"id": claim_id, "payload": payload}
+
+
+class P6AutoPairTest(unittest.TestCase):
+    def setUp(self):
+        self.contracts = ContractSet(ROOT / "contracts")
+
+    def test_rule_pairing_by_subquestion_and_metric(self):
+        claims = [
+            pair_claim("clm-aaaaaaaa", "pap-11111111",
+                       "提示注入攻击下 accuracy 明显下降", ["metric:accuracy"]),
+            pair_claim("clm-bbbbbbbb", "pap-22222222",
+                       "tool permission 的 accuracy 提升", ["metric:accuracy"],
+                       kind="hypothesis"),
+            pair_claim("clm-cccccccc", "pap-33333333", "图神经网络训练收敛更慢"),
+        ]
+        found = conflict.find_pairs(claims, DOMAIN)
+        self.assertEqual(len(found["pairs"]), 1)
+        pair = found["pairs"][0]
+        self.assertIn("same-subquestion", pair["rules"])
+        self.assertIn("same-metric", pair["rules"])
+
+    def test_pairing_skips_same_paper_and_unrelated(self):
+        claims = [
+            pair_claim("clm-aaaaaaaa", "pap-11111111", "提示注入 accuracy 下降"),
+            pair_claim("clm-bbbbbbbb", "pap-11111111", "提示注入 accuracy 上升"),
+            pair_claim("clm-cccccccc", "pap-33333333", "图神经网络训练收敛更慢"),
+        ]
+        self.assertEqual(conflict.find_pairs(claims, DOMAIN)["pairs"], [])
+
+    def test_merge_conflicts_keeps_existing(self):
+        existing = [{"againstClaimId": "clm-aaaaaaaa", "grade": 2,
+                     "reason": "旧条目", "comparableConditions": False}]
+        incoming = [{"againstClaimId": "clm-bbbbbbbb", "grade": 4,
+                     "reason": "新条目", "comparableConditions": True}]
+        merged = conflict.merge_conflicts(existing, incoming)
+        self.assertEqual([row["againstClaimId"] for row in merged],
+                         ["clm-bbbbbbbb", "clm-aaaaaaaa"])
+
+    def test_judge_pairs_keeps_supported_and_writes_audit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ProjectStore(Path(tmp), self.contracts)
+            project = store.create_project("自动配对")
+            left = store.create_entity(project["id"], "claim", claim_payload(
+                status="supported", paperId="pap-11111111", tags=["metric:accuracy"],
+                verification={"state": "single-source",
+                              "checkedAt": "2026-12-04T00:00:00Z"}))
+            right = store.create_entity(project["id"], "claim", claim_payload(
+                status="unverified", paperId="pap-22222222", tags=["metric:accuracy"],
+                kind="hypothesis"))
+            report = conflict.judge_pairs(
+                FakeClient(), store, project["id"],
+                [{"leftClaimId": left["id"], "rightClaimId": right["id"]}],
+                checked_at="2026-12-05T00:00:00Z")
+            self.assertEqual(report["pairs"], 1)
+            self.assertEqual(report["claimsWritten"], 2)
+            kept = store.get_entity(project["id"], "claim", left["id"])["payload"]
+            self.assertEqual(kept["status"], "supported")
+            self.assertEqual(kept["verification"]["state"], "single-source")
+            self.assertEqual(kept["conflicts"][0]["againstClaimId"], right["id"])
+            flipped = store.get_entity(project["id"], "claim", right["id"])["payload"]
+            self.assertEqual(flipped["status"], "contested")
+            self.assertEqual(flipped["conflicts"][0]["againstClaimId"], left["id"])
+            actions = [row["action"] for row in store.audit(project["id"], 20)]
+            self.assertIn("claim.conflict", actions)
+            self.assertIn("claim.conflicts.batch", actions)
+
+
 if __name__ == "__main__":
     unittest.main()

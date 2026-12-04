@@ -6,9 +6,28 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 
+from .coverage import build_term_groups
+
 GRADE_MIN = 3
+PAIR_KINDS = ("result", "hypothesis")
+
+# 规则配对只找“可比的”claim 对，不做结论判定；分级仍由 LLM 或人工给出。
+_METRIC_RE = re.compile(
+    r"\b(?:accuracy|precision|recall|f1(?:[- ]?score)?|auc|roc[- ]?auc|latency|throughput|"
+    r"error(?:[- ]rate)?|loss|success[- ]rate|failure[- ]rate|false[- ]positive(?:[- ]rate)?|"
+    r"false[- ]negative(?:[- ]rate)?|tpr|fpr|mrr|ndcg|pass@\d+|top[- ]?k)\b", re.I)
+_CJK_METRIC_RE = re.compile(
+    r"(准确率|精确率|召回率|成功率|失败率|错误率|误报率|漏报率|时延|延迟|吞吐量?|准确度)")
+_LATIN_TOKEN_RE = re.compile(r"[a-z][a-z0-9_-]{3,}")
+_STOPWORDS = {
+    "that", "this", "with", "from", "have", "were", "which", "their", "there", "these",
+    "those", "than", "then", "when", "where", "while", "into", "also", "such", "using",
+    "used", "based", "approach", "method", "results", "result", "paper", "study",
+    "propose", "proposed", "show", "shows", "however", "more", "most", "less",
+}
 
 SYSTEM = """你是严谨的跨论文矛盾审查员。只输出 JSON，不输出解释或 Markdown。
 判断两条 claim 在结果/结论上是否真的冲突：
@@ -93,7 +112,11 @@ def apply_conflicts(payload, conflicts, human_status=None, checked_at=None):
         updated["status"] = "contested"
     else:
         updated["status"] = previous
-    if high:
+    existing_verification = updated.get("verification")
+    if human_priority and isinstance(existing_verification, dict):
+        # 人工 supported 已有结论：保留其复核状态，只把冲突证据记进 conflicts。
+        verification = existing_verification
+    elif high:
         contradicted = sorted({row["againstClaimId"] for row in high})
         verification = {"state": "contradicted", "contradictedBy": contradicted,
                         "checkedAt": checked_at or _now()}
@@ -125,3 +148,121 @@ def record_conflicts(store, project_id, claim_id, conflicts, human_status=None,
     record = store.update_entity(project_id, "claim", claim_id, updated)
     store.audit_event(project_id, "claim.conflict", audit)
     return record, audit
+
+
+def merge_conflicts(existing, incoming):
+    """按 againstClaimId 合并，保留已有条目；同一对象取 grade 更高的一条。"""
+    merged = {}
+    for row in normalize_conflicts(existing) + normalize_conflicts(incoming):
+        key = row["againstClaimId"]
+        if key not in merged or row["grade"] >= merged[key]["grade"]:
+            merged[key] = row
+    return sorted(merged.values(), key=lambda row: (-row["grade"], row["againstClaimId"]))
+
+
+def _claim_row(claim):
+    payload = claim.get("payload") if isinstance(claim.get("payload"), dict) else claim
+    claim_id = claim.get("id") or payload.get("id")
+    if payload.get("kind") not in PAIR_KINDS or not claim_id:
+        return None
+    text = re.sub(r"\s+", " ", str(payload.get("text") or "")).strip().lower()
+    tags = sorted({str(item).strip().lower() for item in (payload.get("tags") or [])
+                   if str(item).strip()})
+    metrics = {match.group(0).lower().replace(" ", "-")
+               for match in _METRIC_RE.finditer(text)}
+    metrics |= {match.group(1).lower() for match in _CJK_METRIC_RE.finditer(text)}
+    tokens = {token for token in _LATIN_TOKEN_RE.findall(text) if token not in _STOPWORDS}
+    return {"id": claim_id, "paperId": payload.get("paperId"), "text": text,
+            "tags": tags, "metrics": metrics, "tokens": tokens}
+
+
+def _shared_term_groups(left, right, groups):
+    shared = []
+    for group in groups:
+        terms = [str(term).lower() for term in group.get("terms") or [] if term]
+        if terms and any(term in left for term in terms) and any(term in right for term in terms):
+            shared.append(group.get("canonical") or terms[0])
+    return shared
+
+
+def find_pairs(claims, domain_document=None, max_pairs=50):
+    """规则批量找出可比的 claim 对；零模型调用。
+
+    规则：同子问题（共享 tags / 领域术语 / ≥2 个内容词）或同指标（共享指标词）。
+    只比 result / hypothesis，且跳过同一篇论文内部的主张。
+    """
+    groups = build_term_groups(domain_document) if domain_document else []
+    rows = [row for row in (_claim_row(claim) for claim in claims) if row]
+    pairs = []
+    for index, left in enumerate(rows):
+        for right in rows[index + 1:]:
+            if left["paperId"] and left["paperId"] == right["paperId"]:
+                continue
+            shared_tags = sorted(set(left["tags"]) & set(right["tags"]))
+            shared_terms = _shared_term_groups(left["text"], right["text"], groups)
+            shared_metrics = sorted(left["metrics"] & right["metrics"])
+            shared_tokens = sorted(left["tokens"] & right["tokens"])
+            same_subquestion = bool(shared_tags or shared_terms or len(shared_tokens) >= 2)
+            if not same_subquestion and not shared_metrics:
+                continue
+            rules = []
+            if same_subquestion:
+                rules.append("same-subquestion")
+            if shared_metrics:
+                rules.append("same-metric")
+            pairs.append({"leftClaimId": left["id"], "rightClaimId": right["id"],
+                          "rules": rules, "sharedTags": shared_tags,
+                          "sharedTerms": shared_terms, "sharedMetrics": shared_metrics,
+                          "sharedTokens": shared_tokens[:12]})
+    pairs.sort(key=lambda row: (-len(row["rules"]), not bool(row["sharedMetrics"]),
+                                row["leftClaimId"], row["rightClaimId"]))
+    truncated = len(pairs) > max_pairs
+    return {"pairs": pairs[:max_pairs], "claimsScanned": len(claims),
+            "eligibleClaims": len(rows), "truncated": truncated}
+
+
+def _add_usage(total, usage):
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        total[key] = total.get(key, 0) + int((usage or {}).get(key) or 0)
+
+
+def judge_pairs(client, store, project_id, pairs, checked_at=None):
+    """对规则挑出的 claim 对逐个判定，双向写回并合并已有冲突。"""
+    usage_total = {}
+    grades = {}
+    written = 0
+    results = []
+    for pair in pairs:
+        left = store.get_entity(project_id, "claim", pair["leftClaimId"])
+        right = store.get_entity(project_id, "claim", pair["rightClaimId"])
+        conflict, usage = detect_conflict(
+            client, dict(left["payload"], id=left["id"]),
+            dict(right["payload"], id=right["id"]))
+        _add_usage(usage_total, usage)
+        grades[str(conflict["grade"])] = grades.get(str(conflict["grade"]), 0) + 1
+        for source, target in ((left, right), (right, left)):
+            current = store.get_entity(project_id, "claim", source["id"])
+            merged = merge_conflicts(current["payload"].get("conflicts") or [],
+                                     [dict(conflict, againstClaimId=target["id"])])
+            record_conflicts(store, project_id, source["id"], merged, checked_at=checked_at)
+            written += 1
+        results.append({"leftClaimId": left["id"], "rightClaimId": right["id"],
+                        "grade": conflict["grade"],
+                        "comparableConditions": conflict["comparableConditions"]})
+    store.audit_event(project_id, "claim.conflicts.batch", {
+        "pairs": len(pairs), "claimsWritten": written, "grades": grades,
+        "usage": usage_total, "checkedAt": checked_at or _now()})
+    return {"pairs": len(pairs), "claimsWritten": written, "grades": grades,
+            "usage": usage_total, "results": results}
+
+
+def detect_conflicts(client, store, project_id, domain_document=None, max_pairs=50,
+                     checked_at=None):
+    """批处理入口：规则配对 + LLM 分级 + 双向写回 + 审计。"""
+    claims = store.list_entities(project_id, "claim", limit=500)
+    found = find_pairs(claims, domain_document=domain_document, max_pairs=max_pairs)
+    report = judge_pairs(client, store, project_id, found["pairs"], checked_at=checked_at)
+    report.update({"claimsScanned": found["claimsScanned"],
+                   "eligibleClaims": found["eligibleClaims"],
+                   "truncated": found["truncated"]})
+    return report

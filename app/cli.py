@@ -19,9 +19,9 @@ import json
 import sys
 from pathlib import Path
 
-from . import runner
+from . import conflict, runner
 from .handoff import build_handoff, write_handoff
-from .llm import probe as probe_llm
+from .llm import ChatClient, probe as probe_llm
 from .outline import build_outline, write_outline
 from .prereg import PreregError, now_iso, preregister, verify_authorization
 from .server import ROOT, build_api
@@ -87,6 +87,12 @@ def main(argv=None):
     audit = sub.add_parser("audit")
     audit.add_argument("--project", required=True)
     audit.add_argument("--limit", type=int, default=20)
+
+    conflicts = sub.add_parser("conflicts")
+    conflicts.add_argument("--project", required=True)
+    conflicts.add_argument("--pairs-only", action="store_true",
+                           help="只按同子问题/同指标规则列出可比 claim 对，不调用模型")
+    conflicts.add_argument("--max-pairs", type=int, default=50)
 
     llm_probe = sub.add_parser("llm-probe")
     llm_probe.add_argument("--base-url", default=None)
@@ -256,6 +262,20 @@ def main(argv=None):
             return 0
         if args.command == "audit":
             _print({"audit": api.store.audit(args.project, args.limit)})
+            return 0
+        if args.command == "conflicts":
+            claims = api.store.list_entities(args.project, "claim", limit=500)
+            found = conflict.find_pairs(claims, api.domain.document,
+                                        max_pairs=args.max_pairs)
+            if args.pairs_only:
+                _print(found)
+                return 0
+            client = ChatClient()
+            report = conflict.judge_pairs(client, api.store, args.project, found["pairs"])
+            report.update({"claimsScanned": found["claimsScanned"],
+                           "eligibleClaims": found["eligibleClaims"],
+                           "truncated": found["truncated"]})
+            _print(report)
             return 0
         _print({"error": {"code": "UNKNOWN_COMMAND", "message": args.command}})
         return 2
