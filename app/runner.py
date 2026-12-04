@@ -50,7 +50,8 @@ def _sandbox_meta():
     }
 
 
-def run_experiment(project_dir, script_path, authorize, timeout=120):
+def run_experiment(project_dir, script_path, authorize, timeout=120,
+                   design=None, experiment_id=None, design_sha256=None):
     project_dir = Path(project_dir).resolve()
     if not authorize:
         return {

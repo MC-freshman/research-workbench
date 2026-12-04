@@ -23,6 +23,7 @@ from . import runner
 from .handoff import build_handoff, write_handoff
 from .llm import probe as probe_llm
 from .outline import build_outline, write_outline
+from .prereg import PreregError, now_iso, preregister, verify_authorization
 from .server import ROOT, build_api
 
 
@@ -123,12 +124,24 @@ def main(argv=None):
             else:
                 text = args.inline
             payload = json.loads(text)
+            if args.entity_type == "experiment":
+                try:
+                    payload = preregister(payload, registered_by="user:cli")
+                except PreregError as exc:
+                    _print({"error": {"code": exc.code, "message": exc.message}})
+                    return 2
             errors = api.contracts.validate(args.entity_type, payload)
             if errors:
                 _print({"error": {"code": "SCHEMA_INVALID", "message": "payload violates contract",
                                   "details": errors}})
                 return 2
-            _print(api.store.create_entity(args.project, args.entity_type, payload))
+            record = api.store.create_entity(args.project, args.entity_type, payload)
+            if args.entity_type == "experiment":
+                api.store.audit_event(args.project, "experiment.preregister", {
+                    "experimentId": record["id"],
+                    "registeredAt": payload["design"]["prereg"]["registeredAt"],
+                    "designSha256": payload["design"]["prereg"]["designSha256"]})
+            _print(record)
             return 0
         if args.command == "get":
             _print(api.store.get_entity(args.project, args.entity_type, args.entity_id))
@@ -183,6 +196,11 @@ def main(argv=None):
                                   "message": "实验默认 not-run；执行需研究者加 --authorize"}})
                 return 2
             experiment = api.store.get_entity(args.project, "experiment", args.experiment_id)
+            try:
+                verify_authorization(experiment["payload"], now_iso(), authorized_by="user:cli")
+            except PreregError as exc:
+                _print({"error": {"code": exc.code, "message": exc.message}})
+                return 2
             run = runner.run_experiment(api.store.project_dir(args.project), args.script,
                                         True, args.timeout)
             payload = dict(experiment["payload"])

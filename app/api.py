@@ -16,6 +16,7 @@ from .gap_gate import GapGateError, assert_approvable
 from .handoff import HandoffError, build_handoff, write_handoff
 from .limitations import aggregate_limitations
 from .outline import OutlineError, build_outline, write_outline
+from .prereg import PreregError, assert_design_unchanged, preregister
 from .store import StoreError, utc_now
 
 
@@ -183,8 +184,19 @@ class Api:
                              "type": entity_type}
             if method == "POST":
                 payload = self._json_body(body)
+                if entity_type == "experiment":
+                    try:
+                        payload = preregister(payload, registered_by="user:api")
+                    except PreregError as exc:
+                        raise HttpError(409, "CONFLICT", exc.message) from exc
                 self._validate(entity_type, payload)
-                return 201, self.store.create_entity(project_id, entity_type, payload)
+                record = self.store.create_entity(project_id, entity_type, payload)
+                if entity_type == "experiment":
+                    self.store.audit_event(project_id, "experiment.preregister", {
+                        "experimentId": record["id"],
+                        "registeredAt": payload["design"]["prereg"]["registeredAt"],
+                        "designSha256": payload["design"]["prereg"]["designSha256"]})
+                return 201, record
             raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET or POST")
 
         if len(parts) == 5 and parts[0] == "projects" and parts[2] == "claims" and parts[4] == "evidence":
@@ -204,6 +216,17 @@ class Api:
                 return 200, self.store.get_entity(project_id, entity_type, entity_id)
             if method == "PUT":
                 payload = self._json_body(body)
+                if entity_type == "experiment":
+                    existing = self.store.get_entity(project_id, entity_type, entity_id)
+                    try:
+                        assert_design_unchanged(existing["payload"], payload)
+                    except PreregError as exc:
+                        raise HttpError(409, "CONFLICT", exc.message) from exc
+                    stored_prereg = ((existing["payload"].get("design") or {}).get("prereg"))
+                    design = payload.get("design")
+                    if stored_prereg and isinstance(design, dict) and "prereg" not in design:
+                        payload = dict(payload)
+                        payload["design"] = dict(design, prereg=stored_prereg)
                 self._validate(entity_type, payload)
                 return 200, self.store.update_entity(project_id, entity_type, entity_id, payload)
             if method == "DELETE":

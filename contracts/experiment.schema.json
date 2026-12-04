@@ -16,7 +16,62 @@
         "ablations": {"type": "array", "items": {"type": "string", "maxLength": 500}},
         "metrics": {"type": "array", "minItems": 1, "items": {"type": "string", "maxLength": 300}},
         "stoppingRule": {"type": "string", "minLength": 1, "maxLength": 1000},
-        "repetitions": {"type": "integer", "minimum": 1, "maximum": 1000}
+        "repetitions": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "metricSpecs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "unit", "direction", "operator", "threshold", "aggregation"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+              "name": {"type": "string", "minLength": 1, "maxLength": 200},
+              "unit": {"type": "string", "minLength": 1, "maxLength": 50},
+              "direction": {"enum": ["higher-better", "lower-better"]},
+              "operator": {"enum": ["<", "<=", ">", ">=", "==", "!="]},
+              "threshold": {"type": "number"},
+              "baselineValue": {"type": "number"},
+              "aggregation": {"enum": ["mean", "median", "sum", "min", "max"]}
+            },
+            "additionalProperties": false
+          }
+        },
+        "arms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "description"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$"},
+              "description": {"type": "string", "minLength": 1, "maxLength": 500}
+            },
+            "additionalProperties": false
+          }
+        },
+        "dataset": {
+          "type": "object",
+          "required": ["id", "sha256", "split", "size"],
+          "properties": {
+            "id": {"type": "string", "minLength": 1, "maxLength": 200},
+            "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+            "split": {"type": "string", "minLength": 1, "maxLength": 100},
+            "size": {"type": "integer", "minimum": 0}
+          },
+          "additionalProperties": false
+        },
+        "prereg": {
+          "type": "object",
+          "required": ["registeredAt", "designSha256"],
+          "properties": {
+            "registeredAt": {"type": "string", "format": "date-time"},
+            "designSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+            "protocolId": {"type": "string", "minLength": 1, "maxLength": 100},
+            "registeredBy": {"type": "string", "minLength": 1, "maxLength": 200},
+            "deterministic": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        }
       },
       "additionalProperties": false
     },
@@ -40,8 +95,11 @@
       "properties": {
         "state": {"enum": ["passed", "failed", "negative", "not-run"]},
         "summary": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "hypothesis": {"enum": ["supported", "refuted", "inconclusive"]},
         "evidence": {"type": "array", "items": {"type": "string", "maxLength": 500}},
-        "logsSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        "logsSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "metricsPath": {"type": "string", "minLength": 1, "maxLength": 500},
+        "metricsSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
       },
       "additionalProperties": false
     },

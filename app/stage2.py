@@ -20,6 +20,7 @@ from .domain import DomainProfile
 from .experiment_design import design_experiment
 from .llm import ChatClient
 from .plan import stage2_plan, write_plan
+from .prereg import PreregError, now_iso, preregister, verify_authorization
 from .runner import ISOLATION, PERMISSIONS, run_experiment
 from .store import ProjectStore
 
@@ -362,14 +363,29 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
             "result": {"state": "not-run", "summary": "未授权：默认不执行实验"},
             "notes": design_notes[:2000],
         }
+        experiment_payload = preregister(
+            experiment_payload, registered_by="user:stage2",
+            protocol_id=(gap.get("payload") or {}).get("protocolId"))
         _check(contracts, "experiment", experiment_payload)
         experiment = store.create_entity(project_id, "experiment", experiment_payload)
+        store.audit_event(project_id, "experiment.preregister", {
+            "experimentId": experiment["id"],
+            "registeredAt": experiment_payload["design"]["prereg"]["registeredAt"],
+            "designSha256": experiment_payload["design"]["prereg"]["designSha256"]})
         cp["experimentId"] = experiment["id"]
         persist()
     warnings = list(cp.get("warnings") or [])
     if authorize and experiment_script and (experiment_payload.get("result") or {}).get("state") == "not-run":
+        try:
+            verify_authorization(experiment_payload, now_iso(), authorized_by="user:stage2")
+        except PreregError as exc:
+            raise Stage2Error("%s: %s" % (exc.code, exc.message)) from exc
         progress("收到授权，运行受限实验…")
-        run = run_experiment(data_dir / project_id, experiment_script, True, timeout)
+        run = run_experiment(data_dir / project_id, experiment_script, True, timeout,
+                             design=experiment_payload.get("design"),
+                             experiment_id=experiment["id"],
+                             design_sha256=(experiment_payload["design"].get("prereg") or {}
+                                            ).get("designSha256"))
         experiment_payload["sandbox"] = run["sandbox"]
         experiment_payload["result"] = {
             "state": run["state"],
