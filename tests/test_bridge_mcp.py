@@ -28,10 +28,23 @@ class McpServerTests(unittest.TestCase):
         init = self.server.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize",
                                    "params": {"protocolVersion": "2025-06-18"}})
         self.assertEqual(init["result"]["serverInfo"]["name"], "research-workbench-bridge")
+        self.assertEqual(init["result"]["serverInfo"]["version"], "1.0.1")
+        instructions = init["result"]["instructions"]
+        self.assertIn("一个 server 实例只绑定一个 project + 一个 run", instructions)
+        self.assertIn("不得并发共用同一实例", instructions)
+        self.assertIn("verified、sourceSha256、entityId、spanIds、claimId", instructions)
         listed = self.server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-        names = [tool["name"] for tool in listed["result"]["tools"]]
+        tools = listed["result"]["tools"]
+        names = [tool["name"] for tool in tools]
         self.assertEqual(names, ["research_next_task", "research_submit_result",
                                  "research_task_status", "research_validate_result"])
+        descriptions = {tool["name"]: tool["description"] for tool in tools}
+        self.assertIn("不得并发共用", descriptions["research_next_task"])
+        self.assertIn("只能通过本工具提交", descriptions["research_submit_result"])
+        self.assertIn("maxTasks", descriptions["research_submit_result"])
+        self.assertIn("只读", descriptions["research_task_status"])
+        self.assertIn("仍需调用 research_submit_result",
+                      descriptions["research_validate_result"])
 
     def test_next_task_null_when_empty(self):
         result = self._call("research_next_task")

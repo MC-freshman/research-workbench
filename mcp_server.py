@@ -14,17 +14,35 @@ from app.bridge_store import BridgeError, BridgeStore
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "research-workbench-bridge"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.0.1"
+
+INSTRUCTIONS = (
+    "一个 server 实例只绑定一个 project + 一个 run（由启动参数 --project / --run-id 固定）。"
+    "换项目或换 run 必须修改启动参数或新增一个 mcpServers 条目；不得并发共用同一实例。"
+    "循环：research_next_task 取任务 → 宿主模型生成 JSON → research_validate_result 预校验 → "
+    "research_submit_result 提交。结果只能通过 research_submit_result 提交，不能写文件或直接写实体。"
+    "不得在结果中提供 verified、sourceSha256、entityId、spanIds、claimId；这些字段由系统生成并回核。"
+    "租约或 deadline 过期后提交会被拒绝；run 达到 maxTasks 后不再发新任务，阶段停住并保留检查点。"
+)
 
 TOOLS = [
     {
         "name": "research_next_task",
-        "description": "取一条待回答任务（带租约）；没有任务时返回 null。",
+        "description": (
+            "取一条待回答任务（带租约）。一个实例只绑定一个 project + 一个 run；"
+            "换项目或 run 需改启动参数或新增条目，不得并发共用。没有等待任务时返回 null；"
+            "租约到期未提交会重新排队。"
+        ),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "research_submit_result",
-        "description": "提交任务结果；同一 taskId 相同结果幂等重放，不同结果拒绝。",
+        "description": (
+            "提交任务结果。结果只能通过本工具提交，不能写文件或直接写实体；"
+            "同一 taskId 相同结果幂等重放，不同结果拒绝。不得提供 verified、sourceSha256、"
+            "entityId、spanIds、claimId，系统会生成并回核。超过 deadline 或达到 maxTasks 后"
+            "提交会被拒绝，阶段停住并保留检查点。"
+        ),
         "inputSchema": {
             "type": "object",
             "required": ["taskId", "result"],
@@ -47,7 +65,7 @@ TOOLS = [
     },
     {
         "name": "research_task_status",
-        "description": "查询任务状态、租约、尝试次数与结果摘要。",
+        "description": "查询任务状态、租约、尝试次数与结果摘要；只读，不改变任务状态。",
         "inputSchema": {
             "type": "object",
             "required": ["taskId"],
@@ -59,7 +77,10 @@ TOOLS = [
     },
     {
         "name": "research_validate_result",
-        "description": "不落库的干跑校验：形状、大小、禁止字段。",
+        "description": (
+            "不落库的干跑校验：形状、大小、禁止字段；通过校验不代表已提交，"
+            "仍需调用 research_submit_result。"
+        ),
         "inputSchema": {
             "type": "object",
             "required": ["taskId", "result"],
@@ -107,6 +128,7 @@ class McpServer:
                 "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+                "instructions": INSTRUCTIONS,
             }
         elif method in ("notifications/initialized", "initialized"):
             return None
