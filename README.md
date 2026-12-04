@@ -195,12 +195,12 @@ OPENAI_MODEL=gpt-4o-mini
     --llm-mode bridge --run-id stage1-bridge-demo --max-papers 1 --resume
 ```
 
-阶段二桥接（P7，当前仅候选与差异）：
+阶段二桥接（P7，候选、差异、红队、CCF、实验设计）：
 
 ```powershell
 .\.venv\Scripts\python stage2.py --project prj-xxxxxxxx --gap gap-xxxxxxxx `
     --llm-mode bridge --run-id s2-bridge-demo
-# 依次回答 build_candidate、build_diff_table 两个任务
+# 依次回答 build_candidate、build_diff_table、red_team、assess_ccf、design_experiment
 .\.venv\Scripts\python stage2.py --project prj-xxxxxxxx --gap gap-xxxxxxxx `
     --llm-mode bridge --run-id s2-bridge-demo --resume
 ```
@@ -344,7 +344,7 @@ stage2.py    阶段二 CLI
 .\.venv\Scripts\python tests\acceptance_m5.py
 ```
 
-当前读数：单元测试 **103 全绿**；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**。
+当前读数：单元测试 **255 全绿**；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**。
 
 ## 外部服务与凭据
 

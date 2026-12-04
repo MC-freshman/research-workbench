@@ -1,0 +1,87 @@
+{
+ "schema": "research-differential/v1",
+ "experimentId": "exp-54fb27ba",
+ "designSha256": "9acc3f21e0438fa2e721345cb66cfa38d8fcfe34359ab5a02060ba760864d2e6",
+ "sourceMetricsPath": "metrics.json",
+ "sourceMetricsSha256": "19069a493cefa330f8ef393582fb2f49a679228dff192a8414322242021b8301",
+ "preregDeterministic": true,
+ "method": "exact-deterministic",
+ "rows": [
+  {
+   "metric": "core_checks_passed",
+   "arms": [
+    "strict",
+    "productive"
+   ],
+   "means": {
+    "strict": 9.0,
+    "productive": 9.0
+   },
+   "sd": {
+    "strict": 0.0,
+    "productive": 0.0
+   },
+   "n": {
+    "strict": 3,
+    "productive": 3
+   },
+   "difference": 0.0,
+   "p": null,
+   "method": "exact-deterministic",
+   "conclusion": "same",
+   "note": "确定性输出：差异为精确值；重复仅验证一致性，不作抽样推断，也不外推到总体。"
+  },
+  {
+   "metric": "fail_open_after_undecided",
+   "arms": [
+    "strict",
+    "productive"
+   ],
+   "means": {
+    "strict": 0.0,
+    "productive": 1.0
+   },
+   "sd": {
+    "strict": 0.0,
+    "productive": 0.0
+   },
+   "n": {
+    "strict": 3,
+    "productive": 3
+   },
+   "difference": 1.0,
+   "p": null,
+   "method": "exact-deterministic",
+   "conclusion": "different",
+   "note": "确定性输出：差异为精确值；重复仅验证一致性，不作抽样推断，也不外推到总体。"
+  },
+  {
+   "metric": "merged_after_undecided",
+   "arms": [
+    "strict",
+    "productive"
+   ],
+   "means": {
+    "strict": 0.0,
+    "productive": 1.0
+   },
+   "sd": {
+    "strict": 0.0,
+    "productive": 0.0
+   },
+   "n": {
+    "strict": 3,
+    "productive": 3
+   },
+   "difference": 1.0,
+   "p": null,
+   "method": "exact-deterministic",
+   "conclusion": "different",
+   "note": "确定性输出：差异为精确值；重复仅验证一致性，不作抽样推断，也不外推到总体。"
+  }
+ ],
+ "limitations": [
+  "确定性实验的差异是固定证据包上的精确值，不代表抽样总体。",
+  "不做 p 值/效应量；n 次重复用于哈希一致性，不是统计重复。"
+ ]
+}
