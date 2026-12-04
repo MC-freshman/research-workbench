@@ -260,9 +260,13 @@ python entry.py outline --project prj-xxxxxxxx --decision dec-xxxxxxxx
 python entry.py run-experiment --project prj-xxxxxxxx --experiment exp-xxxxxxxx `
     --script projects/prj-xxxxxxxx/experiments/audit.py --authorize --timeout 120
 python entry.py audit --project prj-xxxxxxxx --limit 20
+# P6：按同子问题/同指标规则列出可比 claim 对（零模型调用）
+python entry.py conflicts --project prj-xxxxxxxx --pairs-only
+# P6：对规则挑出的 claim 对逐个判定并双向写回（每对一次模型调用）
+python entry.py conflicts --project prj-xxxxxxxx --max-pairs 20
 ```
 
-`--confirm-continue` / `--authorize` 是研究者的显式确认；缺失时 CLI 分别以 `NEED_CONFIRMATION` / `NEED_AUTHORIZATION` 退出。
+`--confirm-continue` / `--authorize` 是研究者的显式确认；缺失时 CLI 分别以 `NEED_CONFIRMATION` / `NEED_AUTHORIZATION` 退出。`conflicts` 只合并冲突条目，不覆盖人工 `supported`，每对与整批都写审计。
 
 实验隔离有两档，由 `--isolation auto|wsl|local` 选择：
 
@@ -300,6 +304,8 @@ python entry.py audit --project prj-xxxxxxxx --limit 20
 | POST | /api/projects/{pid}/confirmations/decision | 确认点 2：确认继续/改题/补实验/停止 |
 | POST | /api/projects/{pid}/handoff | 导出论文交接包（需 proceed 且实验非 not-run） |
 | POST | /api/projects/{pid}/outline | 生成论文大纲（同交接守卫；不调用 LLM） |
+| GET | /api/projects/{pid}/candidates/facets | 阶段二 facet 池（复用 taxonomy 与 facetBreakdown） |
+| POST | /api/projects/{pid}/candidates/recombine | G1 facet 重组草案候选（确定性，不调用模型） |
 | GET/POST | /api/projects/{pid}/entities/{type} | 列出 / 创建实体 |
 | GET/PUT/DELETE | /api/projects/{pid}/entities/{type}/{id} | 读取 / 更新 / 删除实体 |
 
@@ -322,6 +328,7 @@ app/semanticscholar.py  Semantic Scholar 适配器（可降级）
 app/github.py     GitHub 代码/仓库与公告适配器
 app/nvd.py        NVD CVE 2.0 适配器（生产漏洞证据）
 app/candidates.py 阶段二候选构建
+app/recombine.py  G1 facet 重组草案（复用阶段二 facet，不调用模型）
 app/neighbors.py  多源最近邻与去重
 app/diff.py       差异表与撞题风险
 app/adversarial.py 独立红队反证

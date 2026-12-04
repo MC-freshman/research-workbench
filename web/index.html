@@ -104,6 +104,18 @@
             <ul id="flow-decisions" class="flow-list"></ul>
           </div>
         </div>
+        <div class="facet-head">
+          <h3>facet 重组（G1）</h3>
+          <button id="refresh-facets" class="secondary">刷新 facet</button>
+        </div>
+        <p class="hint">复用阶段二最近邻的 purpose / mechanism 分数；勾选后生成草案候选，不调用模型。未勾选时按现有 distance 分层自动选一组最分散的组合。</p>
+        <div class="toolbar">
+          <label>空白 <select id="facet-gap"></select></label>
+          <button id="recombine-candidate">按所选 facet 重组候选</button>
+          <span class="meta" id="facet-status"></span>
+        </div>
+        <div id="facet-pool" class="facet-pool"></div>
+        <pre id="facet-result" class="result"></pre>
         <div class="toolbar">
           <button id="export-handoff">确认继续并导出论文交接包</button>
           <span class="meta" id="handoff-status"></span>

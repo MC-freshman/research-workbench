@@ -13,6 +13,8 @@
     reports: [],
     reportName: null,
     flow: { gaps: [], candidates: [], experiments: [], decisions: [] },
+    facets: null,
+    facetSel: { purpose: new Set(), mechanism: new Set() },
     handoffExported: false,
     formValues: null,
     entityQuery: "",
@@ -999,6 +1001,7 @@
     clearResultCard("handoff-card");
     clearResultCard("outline-card");
     await Promise.all([loadFlow(), loadReports()]);
+    await loadFacets().catch((err) => setFacetStatus(err.message, false));
     el("audit-panel").hidden = false;
     await loadAudit();
   }
@@ -1443,6 +1446,136 @@
         });
         list.appendChild(item);
       });
+    }
+  }
+
+  /* ---------- G1 facet 重组 ---------- */
+
+  function setFacetStatus(text, ok) {
+    const node = el("facet-status");
+    node.textContent = text || "";
+    node.className = "meta" + (ok === false ? " warn" : "");
+  }
+
+  async function loadFacets() {
+    if (!state.project) return;
+    const payload = await api(
+      "/api/projects/" + state.project.id + "/candidates/facets");
+    state.facets = payload;
+    state.facetSel = { purpose: new Set(), mechanism: new Set() };
+    renderFacetPicker();
+  }
+
+  function renderFacetPicker() {
+    const pool = el("facet-pool");
+    pool.innerHTML = "";
+    const gapSelect = el("facet-gap");
+    const previous = gapSelect.value;
+    gapSelect.innerHTML = "";
+    (state.flow.gaps || []).forEach((gap) => {
+      const option = document.createElement("option");
+      option.value = gap.id;
+      option.textContent = String(gap.payload.statement || gap.id).slice(0, 70) +
+        " · " + (gap.payload.status || "");
+      gapSelect.appendChild(option);
+    });
+    if (previous) gapSelect.value = previous;
+
+    const data = state.facets || {};
+    const rows = data.neighbors || [];
+    if (!rows.length) {
+      const empty = document.createElement("p");
+      empty.className = "meta";
+      empty.textContent = (data.caveats || []).join("；") || "没有可用的阶段二 facet 数据";
+      pool.appendChild(empty);
+      el("recombine-candidate").disabled = true;
+      setFacetStatus("", true);
+      return;
+    }
+    el("recombine-candidate").disabled = false;
+    setFacetStatus("run " + (data.runId || "-") + " · 重排 " +
+      (data.rerankStatus || "-"), true);
+    if ((data.caveats || []).length) {
+      const warn = document.createElement("p");
+      warn.className = "meta warn";
+      warn.textContent = data.caveats.join("；");
+      pool.appendChild(warn);
+    }
+    const byId = {};
+    rows.forEach((row) => { byId[row.neighborId] = row; });
+    /* 直接使用阶段二已有的 taxonomy 分组，不重新分组 */
+    const groups = (data.taxonomy || []).length
+      ? data.taxonomy.map((group) => ({
+          label: group.label || group.distance,
+          ids: group.neighborIds || [],
+        }))
+      : [{ label: "全部", ids: rows.map((row) => row.neighborId) }];
+    groups.forEach((group) => {
+      const wrap = document.createElement("div");
+      wrap.className = "facet-group";
+      const title = document.createElement("h4");
+      title.textContent = group.label;
+      wrap.appendChild(title);
+      group.ids.forEach((id) => {
+        const row = byId[id];
+        if (!row) return;
+        const line = document.createElement("div");
+        line.className = "facet-row";
+        const main = document.createElement("span");
+        main.className = "facet-title";
+        main.textContent = String(row.title || id).slice(0, 90);
+        main.title = row.title || id;
+        line.appendChild(main);
+        ["purpose", "mechanism"].forEach((facet) => {
+          const label = document.createElement("label");
+          label.className = "facet-check";
+          const box = document.createElement("input");
+          box.type = "checkbox";
+          box.checked = state.facetSel[facet].has(id);
+          box.addEventListener("change", () => {
+            if (box.checked) state.facetSel[facet].add(id);
+            else state.facetSel[facet].delete(id);
+          });
+          const score = Number((row.facetBreakdown || {})[facet] || 0).toFixed(2);
+          label.append(box, document.createTextNode(
+            (facet === "purpose" ? " 目的 " : " 机制 ") + score));
+          line.appendChild(label);
+        });
+        wrap.appendChild(line);
+      });
+      pool.appendChild(wrap);
+    });
+  }
+
+  async function recombineCandidate() {
+    if (!state.project) return;
+    const gapId = el("facet-gap").value;
+    if (!gapId) {
+      setFacetStatus("先选择一个空白", false);
+      return;
+    }
+    el("recombine-candidate").disabled = true;
+    const output = el("facet-result");
+    try {
+      const payload = await api(
+        "/api/projects/" + state.project.id + "/candidates/recombine", {
+          method: "POST",
+          body: JSON.stringify({
+            gapId: gapId,
+            runId: (state.facets || {}).runId || undefined,
+            purpose: Array.from(state.facetSel.purpose),
+            mechanism: Array.from(state.facetSel.mechanism),
+          }),
+        });
+      output.textContent = "已生成草案候选 " + payload.candidate.id +
+        "（模式 " + payload.mode + "）\n" + (payload.caveats || []).join("\n");
+      output.className = "result ok";
+      await loadFlow();
+    } catch (err) {
+      output.textContent = "facet 重组失败：" + err.message;
+      output.className = "result err";
+    } finally {
+      el("recombine-candidate").disabled = false;
     }
   }
 
@@ -2437,6 +2570,9 @@
       () => loadFlow().catch((err) => showResult(err.message, false)));
     el("refresh-reports").addEventListener("click",
       () => loadReports().catch((err) => showResult(err.message, false)));
+    el("refresh-facets").addEventListener("click",
+      () => loadFacets().catch((err) => setFacetStatus(err.message, false)));
+    el("recombine-candidate").addEventListener("click", recombineCandidate);
     el("export-handoff").addEventListener("click", exportHandoff);
     el("generate-outline").addEventListener("click", generateOutline);
   }

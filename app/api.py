@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import __version__
+from . import recombine as recombine_mod
 from .gap_gate import GapGateError, assert_approvable
 from .handoff import HandoffError, build_handoff, write_handoff
 from .limitations import aggregate_limitations
@@ -175,6 +176,18 @@ class Api:
                 raise HttpError(405, "METHOD_NOT_ALLOWED", "use POST")
             return 201, self._generate_outline(parts[1], self._json_body(body))
 
+        if len(parts) == 4 and parts[0] == "projects" and parts[2] == "candidates" \
+                and parts[3] in ("facets", "recombine"):
+            if parts[3] == "facets":
+                if method != "GET":
+                    raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
+                run_id = (query.get("runId") or [None])[0] or None
+                pool = recombine_mod.latest_pool(self.store, parts[1], run_id)
+                return 200, recombine_mod.pool_view(pool)
+            if method != "POST":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use POST")
+            return 201, self._recombine_candidate(parts[1], self._json_body(body))
+
         if len(parts) == 4 and parts[0] == "projects" and parts[2] == "entities":
             project_id, entity_type = parts[1], parts[3]
             self._require_contract(entity_type)
@@ -324,6 +337,40 @@ class Api:
                 "candidateId": payload.get("candidateId"),
                 "design": design, "sandbox": sandbox, "result": result,
                 "evidence": evidence, "caveats": caveats}
+
+    # ---------- G1 facet 重组 ----------
+    def _recombine_catalog(self):
+        catalog = self.domain.summary()["catalog"]
+        venues = [{"name": row.get("name")}
+                  for row in self.domain.venue_catalog().get("venues") or []
+                  if row.get("name")]
+        return {"id": catalog.get("id"), "version": catalog.get("version"),
+                "venues": venues}
+
+    def _recombine_candidate(self, project_id, body):
+        gap_id = str(body.get("gapId") or "").strip()
+        if not gap_id:
+            raise HttpError(400, "BAD_JSON", "need gapId")
+        gap = self.store.get_entity(project_id, "gap", gap_id)
+        run_id = str(body.get("runId") or "").strip() or None
+        pool = recombine_mod.latest_pool(self.store, project_id, run_id)
+        try:
+            result = recombine_mod.recombine(
+                pool, gap, purpose_ids=body.get("purpose") or [],
+                mechanism_ids=body.get("mechanism") or [],
+                catalog=self._recombine_catalog())
+        except recombine_mod.RecombineError as exc:
+            status = 409 if exc.code in ("NO_POOL", "NOT_FOUND") else 422
+            raise HttpError(status, exc.code, exc.message) from exc
+        self._validate("candidate", result["candidate"])
+        record = self.store.create_entity(project_id, "candidate", result["candidate"])
+        self.store.audit_event(project_id, "candidate.recombine", {
+            "candidateId": record["id"], "gapId": gap_id, "runId": result.get("runId"),
+            "mode": result.get("mode"), "selections": result.get("selections"),
+            "deterministic": True})
+        return {"candidate": record, "mode": result.get("mode"),
+                "runId": result.get("runId"), "selections": result.get("selections"),
+                "caveats": result.get("caveats") or []}
 
     # ---------- 人工确认点 ----------
     def _confirm_gap(self, project_id, body):
