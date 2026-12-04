@@ -224,6 +224,130 @@
     return table && table[value] ? table[value] : value;
   }
 
+  /* ---------- 状态徽标与摘要 ---------- */
+  const BADGE_TONE = {
+    "gap.status": { approved: "ok", rejected: "bad", candidate: "info", screened: "muted" },
+    "candidate.status": { approved: "ok", rejected: "bad", screened: "warn", draft: "muted" },
+    "claim.status": { supported: "ok", contested: "warn", unsupported: "bad", unverified: "muted" },
+    "claim.kind": { problem: "info", method: "info", hypothesis: "info", result: "ok", limitation: "warn", definition: "muted" },
+    "experiment.result.state": { passed: "ok", failed: "bad", negative: "warn", "not-run": "muted" },
+    "decision.verdict": { proceed: "ok", revise: "warn", augment: "warn", stop: "bad" },
+    "paper.fullTextStatus": { parsed: "ok", "metadata-only": "warn", missing: "bad" },
+    "paper.ccfRank": { A: "ok", B: "info", C: "muted", none: "muted", unknown: "muted" },
+    "source.kind": { bibliographic: "info", production: "warn", standard: "info", patent: "info", code: "info", dataset: "info", "local-document": "muted" },
+    "source.trustTier": { "peer-reviewed-a": "ok", "peer-reviewed-b": "ok", "peer-reviewed-other": "info", preprint: "warn", production: "warn", vendor: "info", patent: "info", code: "info", unknown: "muted" },
+    "source.access": { open: "ok", restricted: "warn", "metadata-only": "muted" },
+  };
+
+  function badge(text, tone) {
+    const node = document.createElement("span");
+    node.className = "badge " + (tone || "muted");
+    node.textContent = text;
+    return node;
+  }
+
+  function statusBadge(key, value) {
+    const type = key.split(".")[0];
+    const relKey = key.split(".").slice(1).join(".");
+    const tones = BADGE_TONE[key] || {};
+    const node = badge(enumText(type, relKey, value), tones[value] || "muted");
+    node.title = String(value === null || value === undefined ? "-" : value);
+    return node;
+  }
+
+  function entityBadge(entity) {
+    const payload = entity.payload || {};
+    switch (entity.type) {
+      case "gap": return statusBadge("gap.status", payload.status);
+      case "candidate": return statusBadge("candidate.status", payload.status);
+      case "claim": return statusBadge("claim.status", payload.status);
+      case "experiment": return statusBadge("experiment.result.state", (payload.result || {}).state);
+      case "decision": return statusBadge("decision.verdict", payload.verdict);
+      case "paper": return statusBadge("paper.fullTextStatus", payload.fullTextStatus);
+      case "source": return statusBadge("source.kind", payload.kind);
+      case "evidence_span": {
+        const node = badge(payload.verified ? "已核验" : "未核验", payload.verified ? "ok" : "warn");
+        node.title = String(payload.verified);
+        return node;
+      }
+      default:
+        return null;
+    }
+  }
+
+  function isolationText(value) {
+    if (!value) return "-";
+    return String(value).includes("not-a-security-boundary")
+      ? "本地受限进程（非安全沙箱）" : String(value);
+  }
+
+  function domainText(value) {
+    const table = { "security-agent": "安全智能体", general: "通用" };
+    return table[value] || value || "-";
+  }
+
+  function catalogText(value) {
+    const table = { seed: "种子目录（未全量）", partial: "部分目录", full: "全量目录" };
+    return table[value] || value || "-";
+  }
+
+  function entitySummary(entity) {
+    const payload = entity.payload || {};
+    switch (entity.type) {
+      case "paper":
+        return [payload.venue, payload.year ? payload.year + " 年" : "",
+          enumText("paper", "ccfRank", payload.ccfRank)].filter(Boolean).join(" · ");
+      case "claim":
+        return [enumText("claim", "kind", payload.kind),
+          "置信度 " + (payload.confidence === null || payload.confidence === undefined
+            ? "-" : Number(payload.confidence).toFixed(2))].join(" · ");
+      case "evidence_span": {
+        const locator = payload.locator || {};
+        return "第 " + (locator.page || "?") + " 页" +
+          (locator.section ? " · " + locator.section : "");
+      }
+      case "gap":
+        return [enumText("gap", "regionType", payload.regionType),
+          "优先级 " + (payload.priority === null || payload.priority === undefined
+            ? "-" : Number(payload.priority).toFixed(1))].join(" · ");
+      case "candidate":
+        return [enumText("candidate", "contributionType", payload.contributionType),
+          "CCF 目标 " + enumText("candidate.ccfTarget", "minRank", (payload.ccfTarget || {}).minRank)].join(" · ");
+      case "experiment": {
+        const result = payload.result || {};
+        return ["隔离：" + isolationText((payload.sandbox || {}).isolation),
+          "证据 " + (result.evidence || []).length + " 条"].join(" · ");
+      }
+      case "decision":
+        return String(payload.rationale || "").slice(0, 60);
+      case "source":
+        return [enumText("source", "kind", payload.kind),
+          enumText("source", "trustTier", payload.trustTier)].join(" · ");
+      default:
+        return "";
+    }
+  }
+
+  async function copyText(text, button) {
+    const original = button.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (err) {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand("copy");
+      } catch (fallbackError) { /* 复制不可用时保持原文 */ }
+      area.remove();
+    }
+    button.textContent = "已复制";
+    setTimeout(() => { button.textContent = original; }, 1600);
+  }
+
   /* ---------- 安全 Markdown 渲染（零依赖） ---------- */
   function escapeHtml(text) {
     return String(text === null || text === undefined ? "" : text)
@@ -643,12 +767,12 @@
     }
     node.className = "health " + (health.status === "ok" ? "ok" : "fail");
     node.textContent = [
-      health.status === "ok" ? "健康" : "异常",
-      "契约 " + health.contractsLoaded,
-      "领域 " + health.domainId,
-      "目录 " + health.catalogCompleteness,
-      "项目 " + health.projects,
-      health.dataDirWritable ? "可写" : "不可写",
+      health.status === "ok" ? "服务正常" : "服务异常",
+      "契约 " + health.contractsLoaded + " 类",
+      "领域 " + domainText(health.domainId),
+      "目录 " + catalogText(health.catalogCompleteness),
+      "项目 " + health.projects + " 个",
+      health.dataDirWritable ? "数据目录可写" : "数据目录不可写",
     ].join(" · ");
     el("version").textContent = "v" + health.version;
   }
@@ -657,9 +781,9 @@
     if (!state.domain) return;
     const summary = state.domain.summary;
     el("domain-hint").textContent =
-      "领域：" + summary.name + "；CCF 目录 " + summary.catalog.version +
-      "（" + summary.catalog.completeness + "，" + summary.catalog.venueCount + " 个 venue）；" +
-      (summary.catalogReady ? "目录已全量" : "目录为种子，筛选需标注 catalog-incomplete");
+      "当前领域：" + summary.name + "；CCF 目录版本 " + summary.catalog.version +
+      "（" + catalogText(summary.catalog.completeness) + "，" + summary.catalog.venueCount + " 个会议/期刊）；" +
+      (summary.catalogReady ? "目录已全量。" : "目录为种子，筛选结论会标注“目录不完整”。");
   }
 
   function renderProjects() {
@@ -677,8 +801,9 @@
       item.textContent = project.name;
       const sub = document.createElement("span");
       sub.className = "sub";
-      sub.textContent = project.id + " · " + project.domain;
+      sub.textContent = domainText(project.domain) + " · 创建于 " + localTime(project.createdAt);
       item.appendChild(sub);
+      item.title = "项目编号 " + project.id;
       if (state.project && state.project.id === project.id) item.classList.add("active");
       item.addEventListener("click", () => selectProject(project.id));
       list.appendChild(item);
@@ -741,12 +866,23 @@
     state.entities.forEach((entity) => {
       const item = document.createElement("li");
       const title = entity.payload.title || entity.payload.statement || entity.payload.text ||
-        entity.payload.problemStatement || entity.payload.summary || entity.payload.rationale || entity.id;
-      item.textContent = String(title).slice(0, 80);
+        entity.payload.problemStatement || entity.payload.rationale ||
+        entity.payload.summary || typeName(entity.type);
+      const head = document.createElement("strong");
+      head.textContent = String(title).slice(0, 80);
+      item.appendChild(head);
+      const meta = document.createElement("span");
+      meta.className = "entity-meta";
+      const badgeNode = entityBadge(entity);
+      if (badgeNode) meta.appendChild(badgeNode);
+      const summary = entitySummary(entity);
+      if (summary) meta.appendChild(document.createTextNode(summary));
+      item.appendChild(meta);
       const sub = document.createElement("span");
       sub.className = "sub";
-      sub.textContent = entity.id + " · " + entity.updatedAt;
+      sub.textContent = "更新于 " + localTime(entity.updatedAt);
       item.appendChild(sub);
+      item.title = "编号 " + entity.id;
       if (state.editingId === entity.id) item.classList.add("active");
       item.addEventListener("click", () => { openEntity(entity); });
       list.appendChild(item);
@@ -767,7 +903,8 @@
     el("empty-panel").hidden = true;
     el("project-title").textContent = project.name;
     el("project-meta").textContent =
-      project.id + " · " + project.domain + " · " + project.createdAt;
+      domainText(project.domain) + " · 创建于 " + localTime(project.createdAt);
+    el("project-meta").title = "项目编号 " + project.id;
     await refreshAll();
     el("flow-panel").hidden = false;
     el("reports-panel").hidden = false;
@@ -790,16 +927,97 @@
     renderEntities();
   }
 
+  const AUDIT_CN = {
+    "project.create": "创建项目",
+    "entity.create": "新建实体",
+    "entity.update": "更新实体",
+    "entity.delete": "删除实体",
+    "confirmation.gap": "确认空白",
+    "confirmation.decision": "确认决策",
+    "handoff.export": "导出交接包",
+    "outline.generate": "生成论文大纲",
+  };
+
+  function auditTone(action) {
+    if (action.endsWith(".delete")) return "bad";
+    if (action.startsWith("confirmation.")) return "warn";
+    if (action === "entity.update") return "info";
+    if (action === "project.create" || action === "entity.create") return "ok";
+    return "info";
+  }
+
+  function auditSentence(row) {
+    const detail = row.detail || {};
+    switch (row.action) {
+      case "project.create":
+        return "创建项目「" + (detail.name || "-") + "」，领域 " + domainText(detail.domain);
+      case "entity.create":
+      case "entity.update":
+      case "entity.delete": {
+        const verb = { create: "新建", update: "更新", delete: "删除" }[row.action.split(".")[1]] || "操作";
+        return verb + " " + typeName(detail.type) + " " + (detail.id || "");
+      }
+      case "confirmation.gap":
+        return "空白 " + (detail.gapId || "-") + " → " +
+          enumText("gap", "status", detail.status) + (detail.note ? "；备注：" + detail.note : "");
+      case "confirmation.decision":
+        return "决策 " + (detail.decisionId || "-") + " → " +
+          enumText("decision", "verdict", detail.verdict) +
+          (detail.experimentState ? "；实验 " + enumText("experiment", "result.state", detail.experimentState) : "") +
+          (detail.note ? "；备注：" + detail.note : "");
+      case "handoff.export":
+        return "导出论文交接包（决策 " + (detail.decisionId || "-") + "）";
+      case "outline.generate": {
+        const counts = detail.counts || {};
+        return "生成论文大纲（论文 " + (counts.papers || 0) + " / 主张 " +
+          (counts.claims || 0) + " / 证据 " + (counts.spans || 0) + "）";
+      }
+      default:
+        return row.action;
+    }
+  }
+
+  function renderAudit(rows) {
+    const list = el("audit-list");
+    list.innerHTML = "";
+    if (!rows.length) {
+      const empty = document.createElement("li");
+      empty.textContent = "暂无审计记录";
+      empty.className = "meta";
+      list.appendChild(empty);
+      return;
+    }
+    rows.forEach((row) => {
+      const item = document.createElement("li");
+      const head = document.createElement("div");
+      head.className = "audit-head";
+      head.appendChild(badge(AUDIT_CN[row.action] || row.action, auditTone(row.action)));
+      const time = document.createElement("span");
+      time.className = "audit-time";
+      time.textContent = localTime(row.at);
+      head.appendChild(time);
+      item.appendChild(head);
+      const text = document.createElement("div");
+      text.className = "audit-text";
+      text.textContent = auditSentence(row);
+      item.appendChild(text);
+      const details = document.createElement("details");
+      details.className = "audit-raw";
+      const summary = document.createElement("summary");
+      summary.textContent = "原始记录";
+      details.appendChild(summary);
+      const pre = document.createElement("pre");
+      pre.textContent = JSON.stringify(row.detail, null, 2);
+      details.appendChild(pre);
+      item.appendChild(details);
+      list.appendChild(item);
+    });
+  }
+
   async function loadAudit() {
     if (!state.project) return;
     const payload = await api("/api/projects/" + state.project.id + "/audit?limit=30");
-    const list = el("audit-list");
-    list.innerHTML = "";
-    (payload.audit || []).forEach((row) => {
-      const item = document.createElement("li");
-      item.textContent = row.at + " · " + row.action + " · " + JSON.stringify(row.detail);
-      list.appendChild(item);
-    });
+    renderAudit(payload.audit || []);
   }
 
   /* ---------- 研究推进指引（六步流水线） ---------- */
@@ -843,46 +1061,46 @@
     const candidate = flow.candidates[0];
     switch (stepId) {
       case "stage1":
-        return [
-          ["b", "下一步：阶段一 · 证据采集与空白发现。"],
-          ["t", "在项目根目录命令行运行（需 .env 里的智谱凭据）："],
-          ["c", "python stage1.py --project " + pid + " --topic \"研究主题\" --max-papers 3"],
-          ["t", "跑完后空白出现在下方「空白 · 确认点 1」列，报告在「阶段报告」里。"],
-        ];
+        return {
+          title: "下一步：阶段一 · 证据采集与空白发现",
+          desc: "在项目根目录运行下面命令（需要 .env 里的智谱凭据）。跑完后空白会出现在下方「空白 · 确认点 1」，报告在「阶段报告」里。",
+          command: "python stage1.py --project " + pid + " --topic \"研究主题\" --max-papers 3",
+        };
       case "confirm-gap":
-        return [
-          ["b", "下一步：确认空白（人工确认点 1）。"],
-          ["t", "在下方「研究流程与人工确认」的「空白 · 确认点 1」列，点某条空白下的「确认空白」（或「驳回」）；只有确认过的空白才进入阶段二验证。"],
-        ];
+        return {
+          title: "下一步：确认空白（人工确认点 1）",
+          desc: "在下方「空白 · 确认点 1」列点某条空白下的「确认空白」或「驳回」。只有确认过的空白才进入阶段二验证。",
+        };
       case "stage2":
-        return [
-          ["b", "下一步：阶段二 · 候选可行性验证。"],
-          ["t", "确认空白后，在命令行运行："],
-          ["c", "python stage2.py --project " + pid + " --gap " + (approved ? approved.id : "gap-xxxxxxxx")],
-          ["t", "它会生成候选、最近邻查重、红队反证、provisional CCF 评估、最小实验计划与决策草案。"],
-        ];
+        return {
+          title: "下一步：阶段二 · 候选可行性验证",
+          desc: "确认空白后，在命令行运行下面命令。它会生成候选、最近邻查重、反证、provisional CCF 评估、最小实验计划与决策草案。",
+          command: "python stage2.py --project " + pid + " --gap " +
+            (approved ? approved.id : "gap-xxxxxxxx"),
+        };
       case "experiment":
-        return [
-          ["b", "下一步（可选）：执行最小实验。"],
-          ["t", "实验默认「未运行」。要真跑，在命令行运行："],
-          ["c", "python stage2.py --project " + pid + " --candidate " + (candidate ? candidate.id : "cnd-xxxxxxxx") + " --authorize-experiment --experiment-script projects/" + pid + "/experiments/min.py"],
-          ["t", "不跑实验也可以直接做决策，但「未运行」时不能选「继续写作」。"],
-        ];
+        return {
+          title: "下一步（可选）：执行最小实验",
+          desc: "实验默认「未运行」。要真跑，在命令行运行下面命令。不跑实验也可以直接做决策，但「未运行」时不能选「继续写作」。",
+          command: "python stage2.py --project " + pid + " --candidate " +
+            (candidate ? candidate.id : "cnd-xxxxxxxx") +
+            " --authorize-experiment --experiment-script projects/" + pid + "/experiments/min.py",
+        };
       case "decision":
-        return [
-          ["b", "下一步：决策确认（人工确认点 2）。"],
-          ["t", "在「决策 · 确认点 2」列点「继续写作 / 改题 / 补实验 / 停止」记录决定并写审计；实验为「未运行」时「继续写作」会被拒绝。"],
-        ];
+        return {
+          title: "下一步：决策确认（人工确认点 2）",
+          desc: "在「决策 · 确认点 2」列点「继续写作 / 改题 / 补实验 / 停止」。实验为「未运行」时「继续写作」会被拒绝。",
+        };
       case "handoff":
-        return [
-          ["b", "下一步：论文交接。"],
-          ["t", "点上方「确认继续并导出论文交接包」导出证据包，再点「生成论文大纲」；大纲会出现在「阶段报告」里。"],
-        ];
+        return {
+          title: "下一步：论文交接",
+          desc: "点「确认继续并导出论文交接包」导出证据包，再点「生成论文大纲」；大纲会出现在「阶段报告」里。",
+        };
       default:
-        return [
-          ["b", "六步已全部走完。"],
-          ["t", "交接包与论文大纲已生成；可回到任意步骤补充证据或验证新候选。"],
-        ];
+        return {
+          title: "六步已全部走完",
+          desc: "交接包与论文大纲已生成；可回到任意步骤补充证据或验证新候选。",
+        };
     }
   }
 
@@ -905,35 +1123,69 @@
       wrap.appendChild(chip);
     });
     box.innerHTML = "";
-    hintSegments(currentId).forEach(([kind, text]) => {
-      if (kind === "c") {
-        const code = document.createElement("code");
-        code.textContent = text;
-        box.appendChild(code);
-      } else if (kind === "b") {
-        const strong = document.createElement("strong");
-        strong.textContent = text;
-        box.appendChild(strong);
-      } else {
-        box.appendChild(document.createTextNode(text));
-      }
-      box.appendChild(document.createTextNode(" "));
-    });
+    const hint = hintSegments(currentId);
+    const title = document.createElement("strong");
+    title.textContent = hint.title;
+    box.appendChild(title);
+    const desc = document.createElement("p");
+    desc.className = "pipeline-desc";
+    desc.textContent = hint.desc || "";
+    box.appendChild(desc);
+    if (hint.command) {
+      const command = document.createElement("div");
+      command.className = "command-block";
+      const code = document.createElement("code");
+      code.textContent = hint.command;
+      command.appendChild(code);
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "mini secondary";
+      copy.textContent = "复制命令";
+      copy.addEventListener("click", () => copyText(hint.command, copy));
+      command.appendChild(copy);
+      box.appendChild(command);
+    }
     box.hidden = false;
   }
 
   /* ---------- 研究流程与人工确认 ---------- */
 
-  function flowItem(title, sub) {
+  function flowItem(title, badgeNode, summary, details) {
     const item = document.createElement("li");
     const strong = document.createElement("strong");
     strong.textContent = title;
     item.appendChild(strong);
     const meta = document.createElement("span");
-    meta.className = "sub";
-    meta.textContent = sub;
+    meta.className = "flow-meta";
+    if (badgeNode) meta.appendChild(badgeNode);
+    if (summary) meta.appendChild(document.createTextNode(summary));
     item.appendChild(meta);
+    if (details && details.length) {
+      const box = document.createElement("details");
+      box.className = "flow-detail";
+      const summaryNode = document.createElement("summary");
+      summaryNode.textContent = "详情";
+      box.appendChild(summaryNode);
+      details.forEach(([label, value]) => {
+        const row = document.createElement("div");
+        row.className = "detail-row";
+        const key = document.createElement("span");
+        key.className = "detail-label";
+        key.textContent = label;
+        const text = document.createElement("span");
+        text.className = "detail-value";
+        text.textContent = value || "-";
+        row.appendChild(key);
+        row.appendChild(text);
+        box.appendChild(row);
+      });
+      item.appendChild(box);
+    }
     return item;
+  }
+
+  function flowClickGuard(event) {
+    return Boolean(event.target.closest("button") || event.target.closest("summary"));
   }
 
   function miniButton(text, handler, danger) {
@@ -981,16 +1233,23 @@
       list.innerHTML = "";
       flow.gaps.forEach((gap) => {
         const payload = gap.payload;
-        const item = flowItem(String(payload.statement || gap.id).slice(0, 90),
-          gap.id + " · " + enumText("gap", "status", payload.status) +
-          " · 优先级 " + (payload.priority == null ? "-" : payload.priority));
+        const item = flowItem(
+          String(payload.statement || "未填写空白描述").slice(0, 80),
+          statusBadge("gap.status", payload.status),
+          " · " + enumText("gap", "regionType", payload.regionType) +
+          " · 优先级 " + (payload.priority == null ? "-" : Number(payload.priority).toFixed(1)),
+          [
+            ["空白描述", payload.statement],
+            ["空白编号", gap.id],
+            ["更新时间", localTime(gap.updatedAt)],
+          ]);
         const actions = document.createElement("div");
         actions.className = "mini-actions";
         actions.appendChild(miniButton("确认空白", () => confirmGap(gap.id, "approve")));
         actions.appendChild(miniButton("驳回", () => confirmGap(gap.id, "reject"), true));
         item.appendChild(actions);
         item.addEventListener("click", (event) => {
-          if (event.target.tagName === "BUTTON") return;
+          if (flowClickGuard(event)) return;
           openEntityOfType(gap).catch((err) => showResult(err.message, false));
         });
         list.appendChild(item);
@@ -1004,11 +1263,22 @@
       list.innerHTML = "";
       flow.candidates.forEach((candidate) => {
         const payload = candidate.payload;
-        const item = flowItem(String(payload.problemStatement || candidate.id).slice(0, 90),
-          candidate.id + " · " + enumText("candidate", "status", payload.status) + " · " +
-          enumText("candidate", "contributionType", payload.contributionType) +
-          " · 空白 " + payload.gapId);
-        item.addEventListener("click", () => openEntityOfType(candidate).catch((err) => showResult(err.message, false)));
+        const item = flowItem(
+          String(payload.problemStatement || "未填写问题陈述").slice(0, 80),
+          statusBadge("candidate.status", payload.status),
+          " · 贡献类型 " + enumText("candidate", "contributionType", payload.contributionType) +
+          " · CCF 目标 " + enumText("candidate.ccfTarget", "minRank", (payload.ccfTarget || {}).minRank),
+          [
+            ["问题陈述", payload.problemStatement],
+            ["可证伪假设", payload.falsifiableHypothesis],
+            ["候选编号", candidate.id],
+            ["来源空白", payload.gapId],
+            ["更新时间", localTime(candidate.updatedAt)],
+          ]);
+        item.addEventListener("click", (event) => {
+          if (flowClickGuard(event)) return;
+          openEntityOfType(candidate).catch((err) => showResult(err.message, false));
+        });
         list.appendChild(item);
       });
     }
@@ -1023,11 +1293,27 @@
         const payload = experiment.payload;
         const result = payload.result || {};
         const sandbox = payload.sandbox || {};
+        const design = payload.design || {};
         experimentStates[experiment.id] = result.state;
-        const item = flowItem(experiment.id + " · " + enumText("experiment", "result.state", result.state),
-          (sandbox.isolation || "-") + " · 日志 " + String(result.logsSha256 || "-").slice(0, 12) +
-          " · 证据 " + ((result.evidence || []).length));
-        item.addEventListener("click", () => openEntityOfType(experiment).catch((err) => showResult(err.message, false)));
+        const item = flowItem(
+          "最小实验" + (design.treatment ? "：" + String(design.treatment).slice(0, 60) : ""),
+          statusBadge("experiment.result.state", result.state),
+          " · 隔离：" + isolationText(sandbox.isolation) +
+          " · 证据 " + ((result.evidence || []).length) + " 条",
+          [
+            ["基线", design.baseline],
+            ["处理", design.treatment],
+            ["指标", (design.metrics || []).join("、")],
+            ["停止规则", design.stoppingRule],
+            ["结果摘要", result.summary],
+            ["日志哈希", result.logsSha256],
+            ["实验编号", experiment.id],
+            ["更新时间", localTime(experiment.updatedAt)],
+          ]);
+        item.addEventListener("click", (event) => {
+          if (flowClickGuard(event)) return;
+          openEntityOfType(experiment).catch((err) => showResult(err.message, false));
+        });
         list.appendChild(item);
       });
     }
@@ -1042,8 +1328,17 @@
         const expState = payload.experimentId
           ? enumText("experiment", "result.state", experimentStates[payload.experimentId])
           : "-";
-        const item = flowItem(decision.id + " · " + enumText("decision", "verdict", payload.verdict),
-          String(payload.rationale || "").slice(0, 90) + " · 实验状态 " + expState);
+        const item = flowItem(
+          "决策 · " + enumText("decision", "verdict", payload.verdict),
+          statusBadge("decision.verdict", payload.verdict),
+          " · 实验状态 " + expState,
+          [
+            ["理由", payload.rationale],
+            ["后续动作", (payload.nextActions || []).join("；")],
+            ["决策编号", decision.id],
+            ["实验编号", payload.experimentId],
+            ["更新时间", localTime(decision.updatedAt)],
+          ]);
         const actions = document.createElement("div");
         actions.className = "mini-actions";
         [["继续写作", "proceed"], ["改题", "revise"], ["补实验", "augment"], ["停止", "stop"]]
@@ -1053,7 +1348,7 @@
           });
         item.appendChild(actions);
         item.addEventListener("click", (event) => {
-          if (event.target.tagName === "BUTTON") return;
+          if (flowClickGuard(event)) return;
           openEntityOfType(decision).catch((err) => showResult(err.message, false));
         });
         list.appendChild(item);
