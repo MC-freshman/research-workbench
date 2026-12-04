@@ -174,6 +174,29 @@ OPENAI_MODEL=gpt-4o-mini
 
 远程端点默认仍要求 key；内部网关确实无 key 时可用 `LLM_ALLOW_NO_KEY=1` 显式放行。探测只发一条最小请求，不写入任何项目数据。
 
+### MCP 宿主桥接（P1：阶段一抽取）
+
+让 harness 里的 agent 用自己的模型代替系统直连模型。系统只发任务、收结果，不调用模型、不读 key：
+
+```powershell
+# 1) 阶段一以桥接模式起跑；没有 agent 回答时暂停并返回 waiting-for-agent
+.\.venv\Scripts\python stage1.py --project prj-xxxxxxxx --topic "prompt injection" `
+    --llm-mode bridge --run-id stage1-bridge-demo --max-papers 1
+
+# 2) 另开一个进程启动 MCP server（stdio），交给 harness 连接
+.\.venv\Scripts\python mcp_server.py --data-dir projects `
+    --project prj-xxxxxxxx --run-id stage1-bridge-demo
+
+# 3) agent 循环：initialize → tools/list → research_next_task
+#    → 宿主模型生成 → research_validate_result → research_submit_result
+
+# 4) 结果 accepted 后恢复；同一 taskId 会命中缓存，不重复落库
+.\.venv\Scripts\python stage1.py --project prj-xxxxxxxx --topic "prompt injection" `
+    --llm-mode bridge --run-id stage1-bridge-demo --max-papers 1 --resume
+```
+
+四个工具：`research_next_task`、`research_submit_result`、`research_task_status`、`research_validate_result`。任务与结果只写 `projects/<pid>/runs/mcp/<runId>/`；agent 不能提交 `verified`、`sourceSha256`、`entityId` 等系统字段，引文逐字回核、契约校验与落库仍在阶段代码里完成。P1 只桥接 `extract_claims`；覆盖、候选、差异等调用点按方案 P 表逐步接入。
+
 ## 工作台：确认点与论文写作衔接
 
 `python run.py` 打开的页面包含：
