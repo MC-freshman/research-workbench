@@ -1,0 +1,27 @@
+{
+ "checkedAt": "2026-12-04T17:07:57Z",
+ "endpoints": [
+  {
+   "url": "http://127.0.0.1:11434/api/tags",
+   "target": "Ollama",
+   "status": "unavailable",
+   "error": "无法连接到远程服务器"
+  },
+  {
+   "url": "http://127.0.0.1:8000/v1/models",
+   "target": "vLLM / OpenAI-compatible",
+   "status": "unavailable",
+   "error": "无法连接到远程服务器"
+  },
+  {
+   "url": "http://127.0.0.1:8080/v1/models",
+   "target": "备用 OpenAI-compatible",
+   "status": "unavailable",
+   "error": "无法连接到远程服务器"
+  }
+ ],
+ "processes": [],
+ "conclusion": "本机无 Ollama / vLLM / llama-server 监听，未运行抽取链；未用远程端点冒充本地模型。",
+ "note": "当前 .env 的 ZHIPU_BASE_URL 是远程地址，不属于本地模型。",
+ "impact": "A4 本地模型能力当前不可验收；不影响已完成的远程 API 路径。"
+}
