@@ -21,7 +21,7 @@ from .contracts import ContractSet
 from .diff import build_diff_table
 from .domain import DomainProfile
 from .experiment_design import design_experiment
-from .llm import ChatClient
+from .llm import ChatClient, normalize_mode
 from .plan import stage2_plan, write_plan
 from .prereg import PreregError, now_iso, preregister, verify_authorization
 from .runner import ISOLATION, PERMISSIONS, run_experiment
@@ -178,9 +178,8 @@ def _decision(candidate, experiment, redteam, ccf, gap=None, metrics=None):
         return "augment", "最小实验未执行，先补实验再判断"
     if state in ("failed", "negative"):
         return "revise", "最小实验%s，需改题或补实验" % ("失败" if state == "failed" else "为阴性")
-    if ccf.get("rank") in ("below-B", "unknown"):
-        return "revise", "CCF 适配为 %s，创新增量或实验强度不足" % ccf.get("rank")
-    return "proceed", "最小实验通过且 provisional 适配达到 B 及以上"
+    return "augment", ("实验未预登记且没有指标契约；退出码 %s 只表示脚本正常退出，"
+                       "不构成安全边界或研究结论，需按预登记设计补实验" % (result.get("state") or ""))
 
 
 def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neighbors=8,
@@ -188,7 +187,9 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                data_dir=None, dry_run=False, run_id=None, resume=False,
                fulltext_compare_limit=3, search_v2=False, max_queries=2,
                search_per_dim=1, citation_expansion=False, citation_seeds=2,
-               llm_mode="direct", max_tasks=64, progress=None):
+               llm_mode="api", max_tasks=64, isolation="auto", isolation_consent=False,
+               progress=None):
+    llm_mode = normalize_mode(llm_mode)
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -292,7 +293,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
             if call_site in bridged_sites:
                 return BridgeClient(data_dir, project_id, run_id, call_site,
                                     max_tasks=max_tasks)
-            raise Stage2Error("bridge mode: call site %s is not bridged yet" % call_site)
+            raise Stage2Error("bridge mode: call site %s is not bridged" % call_site)
         return client_or_create()
 
     search_query = cp.get("searchQuery") or ""
@@ -431,7 +432,8 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                              design=experiment_payload.get("design"),
                              experiment_id=experiment["id"],
                              design_sha256=(experiment_payload["design"].get("prereg") or {}
-                                            ).get("designSha256"))
+                                            ).get("designSha256"),
+                             isolation=isolation, consent=isolation_consent)
         experiment_payload["sandbox"] = run["sandbox"]
         experiment_payload["result"] = {
             "state": run["state"],
@@ -439,6 +441,13 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
             "evidence": run["evidence"],
             "logsSha256": run.get("logsSha256"),
         }
+        if run.get("isolationTier"):
+            experiment_payload["result"]["isolationTier"] = run["isolationTier"]
+        if run.get("isolationEvidenceSha256"):
+            experiment_payload["result"]["isolationEvidenceSha256"] = \
+                run["isolationEvidenceSha256"]
+        if run.get("isolationConsent"):
+            experiment_payload["result"]["isolationConsent"] = run["isolationConsent"]
         if run.get("hypothesis"):
             experiment_payload["result"]["hypothesis"] = run["hypothesis"]
         if run.get("metricsPath"):
@@ -494,6 +503,8 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         "resumed": resumed,
         "llmMode": llm_mode,
         "model": (client.model if client else ("harness-agent" if llm_mode == "bridge" else None)),
+        "bridgeStore": (str(data_dir / project_id / "runs" / "mcp" / run_id)
+                        if llm_mode == "bridge" else None),
         "gapId": gap["id"],
         "candidateId": candidate["id"],
         "experimentId": experiment["id"],
@@ -529,7 +540,8 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         "caveats": [
             "Semantic Scholar 当前状态见 sources；不可用时不参与结论",
             "NVD 未接入，生产漏洞证据缺失",
-            "受限执行器为 local-restricted-process(not-a-security-boundary)，未运行不可信代码",
+            "隔离档位以 experiment.result.isolationTier 为准；本机受限进程不构成安全边界，"
+            "退出码 0 不构成安全或研究结论",
             "CCF 目录为 %s，评估为 provisional" % catalog.get("completeness"),
             "阶段二结论不能替代完整论文实验与同行评审",
         ],

@@ -42,10 +42,14 @@ def main(argv=None):
                         help="启用引文网络一跳扩展（OpenAlex）；默认关闭")
     parser.add_argument("--citation-seeds", type=int, default=2,
                         help="引文扩展使用的种子论文数（小流量默认 2）")
-    parser.add_argument("--llm-mode", choices=("direct", "bridge"), default="direct",
-                        help="direct=系统直连模型；bridge=候选与差异交给宿主 agent")
+    parser.add_argument("--llm-mode", choices=("api", "bridge"), default="api",
+                        help="api=直连远程模型（读 key）；bridge=宿主 harness 额度（走 MCP，不需要 key）")
     parser.add_argument("--max-tasks", type=int, default=64,
                         help="桥接 run 的任务上限（额度闸）")
+    parser.add_argument("--isolation", choices=("auto", "wsl", "local"), default="auto",
+                        help="实验隔离：auto=优先 WSL 真隔离；wsl=强制真隔离；local=本机受限进程")
+    parser.add_argument("--consent-local", action="store_true",
+                        help="当次显式同意在本机受限进程跑实验（标注 not-a-security-boundary）")
     args = parser.parse_args(argv)
     try:
         summary = run_stage2(
@@ -59,7 +63,8 @@ def main(argv=None):
             citation_expansion=args.citation_expansion,
             citation_seeds=args.citation_seeds,
             run_id=args.run_id, resume=args.resume, llm_mode=args.llm_mode,
-            max_tasks=args.max_tasks,
+            max_tasks=args.max_tasks, isolation=args.isolation,
+            isolation_consent=args.consent_local,
             progress=lambda message: print("[stage2] " + message, file=sys.stderr))
     except BridgePending as pending:
         print(json.dumps({"stage": "stage2", "ok": True, "status": "waiting-for-agent",

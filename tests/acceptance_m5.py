@@ -141,8 +141,10 @@ def main():
             outside.write_text("print('ok')\n", encoding="utf-8")
             states = {
                 "not-run": runner.run_experiment(project_dir, failed_script, False)["state"],
-                "failed": runner.run_experiment(project_dir, failed_script, True, timeout=30)["state"],
-                "negative": runner.run_experiment(project_dir, negative_script, True, timeout=30)["state"],
+                "failed": runner.run_experiment(project_dir, failed_script, True, timeout=30,
+                                                isolation="local", consent=True)["state"],
+                "negative": runner.run_experiment(project_dir, negative_script, True, timeout=30,
+                                                  isolation="local", consent=True)["state"],
             }
             outside_rejected = False
             try:

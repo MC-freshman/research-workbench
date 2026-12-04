@@ -306,9 +306,14 @@ class Api:
         caveats = []
         if result.get("state") == "not-run":
             caveats.append("实验未执行（not-run），不能据此继续写作。")
-        isolation = str(sandbox.get("isolation") or "")
-        if isolation and isolation != "local-restricted-process(not-a-security-boundary)":
-            caveats.append("隔离方式为 %s；本项目只声明受限进程，不声明安全沙箱。" % isolation)
+        tier = str(result.get("isolationTier") or sandbox.get("isolation") or "")
+        if result.get("isolationConsent") or "not-a-security-boundary" in tier:
+            caveats.append("隔离档位为本机受限进程（%s），不构成安全边界，"
+                           "退出码 0 不构成安全或研究结论。" % tier)
+        elif tier and tier != "not-run":
+            caveats.append("隔离档位为 %s；以 result.isolationEvidenceSha256 回读证据。" % tier)
+        if result.get("state") in ("passed", "negative") and not result.get("isolationEvidenceSha256"):
+            caveats.append("缺少隔离证据哈希，结果不能作为隔离执行证据。")
         if not evidence:
             caveats.append("没有实验证据文件，结果不可复核。")
         if not result.get("logsSha256"):

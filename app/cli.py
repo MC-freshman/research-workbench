@@ -78,7 +78,11 @@ def main(argv=None):
     run_exp.add_argument("--authorize", action="store_true",
                          help="研究者授权执行；缺失则拒绝运行")
     run_exp.add_argument("--timeout", type=int, default=120)
-    run_exp.add_argument("--summary", help="覆盖结果摘要（结果状态仍由退出码判定）")
+    run_exp.add_argument("--summary", help="覆盖结果摘要（结果状态仍由退出码与隔离自检判定）")
+    run_exp.add_argument("--isolation", choices=("auto", "wsl", "local"), default="auto",
+                         help="auto=优先 WSL 真隔离；wsl=强制真隔离；local=本机受限进程")
+    run_exp.add_argument("--consent-local", action="store_true",
+                         help="当次显式同意在本机受限进程运行（标注 not-a-security-boundary）")
 
     audit = sub.add_parser("audit")
     audit.add_argument("--project", required=True)
@@ -206,7 +210,8 @@ def main(argv=None):
                 design=experiment["payload"].get("design"),
                 experiment_id=args.experiment_id,
                 design_sha256=((experiment["payload"].get("design") or {}).get("prereg") or {}
-                               ).get("designSha256"))
+                               ).get("designSha256"),
+                isolation=args.isolation, consent=args.consent_local)
             payload = dict(experiment["payload"])
             payload["sandbox"] = run["sandbox"]
             result = {"state": run["state"], "summary": (args.summary or run["summary"])[:2000]}
@@ -219,6 +224,12 @@ def main(argv=None):
             if run.get("metricsPath"):
                 result["metricsPath"] = str(run["metricsPath"])
                 result["metricsSha256"] = run.get("metricsSha256")
+            if run.get("isolationTier"):
+                result["isolationTier"] = str(run["isolationTier"])[:300]
+            if run.get("isolationEvidenceSha256"):
+                result["isolationEvidenceSha256"] = run["isolationEvidenceSha256"]
+            if run.get("isolationConsent"):
+                result["isolationConsent"] = run["isolationConsent"]
             payload["result"] = result
             errors = api.contracts.validate("experiment", payload)
             if errors:
@@ -239,6 +250,8 @@ def main(argv=None):
                     "hypothesis": result.get("hypothesis"),
                     "metricsPath": result.get("metricsPath"),
                     "metricsSha256": result.get("metricsSha256"),
+                    "isolationTier": result.get("isolationTier"),
+                    "isolationEvidenceSha256": result.get("isolationEvidenceSha256"),
                     "evidence": result.get("evidence")})
             return 0
         if args.command == "audit":

@@ -112,7 +112,10 @@
         "evidence": {"type": "array", "items": {"type": "string", "maxLength": 500}},
         "logsSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
         "metricsPath": {"type": "string", "minLength": 1, "maxLength": 500},
-        "metricsSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        "metricsSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "isolationTier": {"type": "string", "minLength": 1, "maxLength": 300},
+        "isolationEvidenceSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "isolationConsent": {"type": "string", "minLength": 1, "maxLength": 200}
       },
       "additionalProperties": false
     },

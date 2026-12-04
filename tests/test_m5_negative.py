@@ -126,7 +126,8 @@ class SandboxPathTests(unittest.TestCase):
             project = Path(tmp)
             script = project / "exp.py"
             script.write_text("import sys; sys.exit(1)\n", encoding="utf-8")
-            result = runner.run_experiment(project, script, True, timeout=30)
+            result = runner.run_experiment(project, script, True, timeout=30,
+                                           isolation="local", consent=True)
             self.assertEqual(result["state"], "failed")
             self.assertEqual(len(result["logsSha256"]), 64)
 
@@ -135,7 +136,8 @@ class SandboxPathTests(unittest.TestCase):
             project = Path(tmp)
             script = project / "exp.py"
             script.write_text("import sys; sys.exit(3)\n", encoding="utf-8")
-            result = runner.run_experiment(project, script, True, timeout=30)
+            result = runner.run_experiment(project, script, True, timeout=30,
+                                           isolation="local", consent=True)
             self.assertEqual(result["state"], "negative")
 
     def test_script_outside_project_rejected(self):

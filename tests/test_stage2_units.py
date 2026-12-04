@@ -179,7 +179,8 @@ class RunnerTests(unittest.TestCase):
             project = Path(tmp)
             script = project / "exp.py"
             script.write_text("print('ok')\n", encoding="utf-8")
-            result = runner.run_experiment(project, script, True, timeout=30)
+            result = runner.run_experiment(project, script, True, timeout=30,
+                                           isolation="local", consent=True)
             self.assertEqual(result["state"], "passed")
             self.assertTrue(result["sandbox"]["codeSha256"])
             self.assertIn("not-a-security-boundary", result["sandbox"]["isolation"])
@@ -189,7 +190,8 @@ class RunnerTests(unittest.TestCase):
             project = Path(tmp)
             script = project / "exp.py"
             script.write_text("import sys; sys.exit(3)\n", encoding="utf-8")
-            result = runner.run_experiment(project, script, True, timeout=30)
+            result = runner.run_experiment(project, script, True, timeout=30,
+                                           isolation="local", consent=True)
             self.assertEqual(result["state"], "negative")
 
     def test_timeout(self):
@@ -197,7 +199,8 @@ class RunnerTests(unittest.TestCase):
             project = Path(tmp)
             script = project / "exp.py"
             script.write_text("import time; time.sleep(3)\n", encoding="utf-8")
-            result = runner.run_experiment(project, script, True, timeout=1)
+            result = runner.run_experiment(project, script, True, timeout=1,
+                                           isolation="local", consent=True)
             self.assertEqual(result["state"], "failed")
             self.assertTrue(result["timedOut"])
 
@@ -223,9 +226,11 @@ class DecisionTests(unittest.TestCase):
         verdict, _ = _decision({}, self._experiment("not-run"), {"blocking": []}, {"rank": "B"})
         self.assertEqual(verdict, "augment")
 
-    def test_passed_and_b_proceed(self):
-        verdict, _ = _decision({}, self._experiment("passed"), {"blocking": []}, {"rank": "B"})
-        self.assertEqual(verdict, "proceed")
+    def test_passed_and_b_without_prereg_is_not_conclusion(self):
+        verdict, rationale = _decision({}, self._experiment("passed"),
+                                       {"blocking": []}, {"rank": "B"})
+        self.assertEqual(verdict, "augment")
+        self.assertIn("不构成", rationale)
 
     def test_negative_revise(self):
         verdict, _ = _decision({}, self._experiment("negative"), {"blocking": []}, {"rank": "B"})

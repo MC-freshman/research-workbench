@@ -49,6 +49,8 @@ class Stage1BridgeTests(unittest.TestCase):
             mock.patch.object(stage1, "chunk_pages",
                               return_value=[{"startPage": 1, "pages": [1], "text": PAGE}]),
             mock.patch.object(stage1.time, "sleep", return_value=None),
+            mock.patch.object(stage1, "ChatClient",
+                              side_effect=AssertionError("bridge 模式不得创建 api 客户端")),
         ]
 
     def _start(self):
@@ -102,6 +104,7 @@ class Stage1BridgeTests(unittest.TestCase):
         self.assertEqual(summary["claims"], 1)
         self.assertEqual(summary["spans"], 1)
         self.assertEqual(summary["llmMode"], "bridge")
+        self.assertTrue(summary["bridgeStore"])
         self.assertEqual(len(summary["gaps"]), 1)
         self.assertEqual(summary["gaps"][0]["regionType"], "context-gap")
 

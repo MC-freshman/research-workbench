@@ -19,7 +19,7 @@ from .coverage import build_coverage, now_iso, synthesize_gaps
 from .limitations import aggregate_limitations
 from .domain import DomainProfile
 from .extract import extract_claims
-from .llm import ChatClient
+from .llm import ChatClient, normalize_mode
 from .pdftext import PdfError, chunk_pages, extract_pages
 from .plan import stage1_plan, write_plan
 from .store import ProjectStore
@@ -45,7 +45,8 @@ def _sha256_file(path):
 
 def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=10,
         max_chunks=4, use_llm=True, dry_run=False, run_id=None, resume=False,
-        llm_mode="direct", max_tasks=64, progress=None):
+        llm_mode="api", max_tasks=64, progress=None):
+    llm_mode = normalize_mode(llm_mode)
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
     contracts = ContractSet(ROOT / "contracts")
@@ -88,8 +89,12 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
             client = ChatClient(model=model)
         return client
 
+    bridged_sites = ("extract_claims", "synthesize_gaps")
+
     def client_for(call_site):
-        if llm_mode == "bridge" and call_site in ("extract_claims", "synthesize_gaps"):
+        if llm_mode == "bridge":
+            if call_site not in bridged_sites:
+                raise Stage1Error("bridge mode: call site %s is not bridged" % call_site)
             return BridgeClient(data_dir, project_id, run_id, call_site,
                                 max_tasks=max_tasks)
         return client_or_create()
@@ -345,6 +350,8 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
         "resumed": resumed,
         "llmMode": llm_mode,
         "model": (client.model if client else ("harness-agent" if llm_mode == "bridge" else None)),
+        "bridgeStore": (str(data_dir / project_id / "runs" / "mcp" / run_id)
+                        if llm_mode == "bridge" else None),
         "arxiv": {"query": search["query"], "total": search["total"], "selected": len(entries)},
         "papers": [{"id": p["id"], "title": p["payload"]["title"][:120],
                     "fullTextStatus": p["payload"]["fullTextStatus"]} for p in papers],

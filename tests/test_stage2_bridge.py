@@ -69,7 +69,9 @@ class Stage2BridgeTests(unittest.TestCase):
 
     def _patches(self):
         return [mock.patch.object(stage2.neighbor_search, "find_neighbors",
-                                  return_value=NEIGHBORS)]
+                                  return_value=NEIGHBORS),
+                mock.patch.object(stage2, "ChatClient",
+                                  side_effect=AssertionError("bridge 模式不得创建 api 客户端"))]
 
     def _run(self, resume=False):
         patches = self._patches()
@@ -125,6 +127,7 @@ class Stage2BridgeTests(unittest.TestCase):
 
         summary = self._run(resume=True)
         self.assertEqual(summary["llmMode"], "bridge")
+        self.assertTrue(summary["bridgeStore"])
         self.assertEqual(summary["candidateId"], candidates[0]["id"])
         self.assertTrue(summary["experimentId"])
         self.assertTrue(summary["decisionId"])

@@ -94,7 +94,8 @@ class CliTests(unittest.TestCase):
 
             done = run_cli("run-experiment", "--project", project["id"],
                            "--experiment", experiment_id, "--script", str(script),
-                           "--authorize", "--summary", "CLI 冒烟通过", data_dir=tmp)
+                           "--authorize", "--summary", "CLI 冒烟通过",
+                           "--isolation", "local", "--consent-local", data_dir=tmp)
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
             payload = json.loads(done.stdout)
             self.assertEqual(payload["state"], "passed")

@@ -84,6 +84,20 @@ def extract_json(text):
 
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+LLM_MODES = ("api", "bridge")
+API_ALIASES = ("api", "direct")
+
+
+def normalize_mode(mode):
+    """统一调用模式：api=直连远程（读 key）；bridge=宿主 harness 额度（走 MCP）。
+
+    旧名 ``direct`` 视为 ``api`` 的别名，返回规范名 ``api``。"""
+    value = str(mode or "api").strip().lower()
+    if value in API_ALIASES:
+        return "api"
+    if value == "bridge":
+        return "bridge"
+    raise LLMError("unknown llm mode: %r (use api|bridge)" % (mode,))
 
 
 def is_local_endpoint(url):

@@ -26,8 +26,8 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="只写计划，不检索、不建实体")
     parser.add_argument("--run-id", default=None, help="指定运行编号，便于续跑")
     parser.add_argument("--resume", action="store_true", help="从最近未完成的检查点续跑")
-    parser.add_argument("--llm-mode", choices=("direct", "bridge"), default="direct",
-                        help="direct=系统直连模型；bridge=阶段一抽取交给宿主 agent")
+    parser.add_argument("--llm-mode", choices=("api", "bridge"), default="api",
+                        help="api=直连远程模型（读 key）；bridge=宿主 harness 额度（走 MCP，不需要 key）")
     parser.add_argument("--max-tasks", type=int, default=64,
                         help="桥接 run 的任务上限（额度闸）")
     args = parser.parse_args(argv)

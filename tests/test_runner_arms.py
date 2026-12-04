@@ -57,7 +57,8 @@ class RunnerArmsTests(unittest.TestCase):
         script.write_text(script_text, encoding="utf-8")
         result = runner.run_experiment(project, script, True, timeout=30,
                                        design=design(), experiment_id="exp-00000000",
-                                       design_sha256=DESIGN_SHA)
+                                       design_sha256=DESIGN_SHA,
+                                       isolation="local", consent=True)
         return project, result
 
     def test_two_arms_three_repeats(self):

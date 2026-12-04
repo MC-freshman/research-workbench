@@ -1,31 +1,33 @@
-"""阶段二 · 受限执行器：本地受限子进程，不是安全边界；默认未授权不执行。
+"""阶段二 · 受限执行器：真隔离优先，探测不到时 fail-closed。
 
 两种模式：
 - 旧模式（design 没有 arms/metricSpecs）：跑一个脚本，行为与之前一致；
 - 测量模式（design 同时声明 arms 与 metricSpecs）：按 arms × repetitions 循环，
   注入 RESEARCH_ARM / RESEARCH_SEED / RESEARCH_REPEAT / RESEARCH_METRICS_PATH，
   读取单次 metrics.json，聚合为 run-<ts>/metrics.json。失败只影响单次运行。
+
+隔离由 ``app.isolation`` 适配层决定：优先 WSL root 命名空间（只读项目副本、
+网络关闭、资源上限）；探测不到时默认拒绝执行，只有调用方当次显式同意才降级到
+本机受限子进程并标注 ``not-a-security-boundary``。每次运行都把实际档位与证据
+哈希写入结果；退出码 0 只表示脚本正常退出，不构成安全边界或研究结论。
 """
 from __future__ import annotations
 
 import hashlib
 import json
-import os
 import platform
-import subprocess
 import sys
 import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import isolation as isolation_mod
 from . import metrics_v1
 from .prereg import now_iso
 
-ISOLATION = "local-restricted-process(not-a-security-boundary)"
+ISOLATION = isolation_mod.TIER_LOCAL
 PERMISSIONS = "cwd=script dir; env whitelist; no shell; timeout; stdout/stderr captured"
-ENV_WHITELIST = ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "COMSPEC",
-                 "PYTHONUTF8", "PYTHONIOENCODING", "PYTHONDONTWRITEBYTECODE")
 METRICS_SCHEMA = metrics_v1.SCHEMA
 
 
@@ -71,24 +73,18 @@ def _new_run_dir(project_dir):
     return run_dir
 
 
-def _base_env():
-    return {name: os.environ[name] for name in ENV_WHITELIST if name in os.environ}
-
-
-def _run_one(script, working_dir, env, timeout, stdout_path, stderr_path):
-    started = time.time()
-    exit_code = None
-    timed_out = False
-    with open(stdout_path, "wb") as stdout, open(stderr_path, "wb") as stderr:
+def _start_session(project_dir, run_dir, isolation, consent, timeout):
+    session = isolation_mod.Session(project_dir, run_dir, isolation=isolation,
+                                    consent=consent, timeout=timeout)
+    try:
+        session.prepare()
+    except Exception:
         try:
-            completed = subprocess.run(
-                [sys.executable, "-B", str(script)],
-                cwd=str(working_dir), env=env, stdout=stdout, stderr=stderr,
-                timeout=max(1, int(timeout)))
-            exit_code = completed.returncode
-        except subprocess.TimeoutExpired:
-            timed_out = True
-    return exit_code, timed_out, round(time.time() - started, 2)
+            run_dir.rmdir()
+        except OSError:
+            pass
+        raise
+    return session
 
 
 def _iter_arms(design):
@@ -148,56 +144,76 @@ def _unit_values(path, specs, design_sha256):
     return values, None
 
 
-def _measurement_run(project_dir, script, authorize, timeout, design,
-                     experiment_id, design_sha256):
+def _isolation_fields(session, unit_results, run_dir):
+    hashes = [row["evidenceSha256"] for row in unit_results if row.get("evidenceSha256")]
+    combined = (hashlib.sha256("".join(hashes).encode("utf-8")).hexdigest()
+                if hashes else None)
+    return {
+        "isolationTier": session.tier,
+        "isolationEvidenceSha256": combined,
+        "isolationEvidencePath": str(run_dir),
+        "isolationConsent": (isolation_mod.CONSENT_LABEL
+                             if session.consent and session.tier == isolation_mod.TIER_LOCAL
+                             else None),
+    }
+
+
+def _measurement_run(project_dir, script, timeout, design,
+                     experiment_id, design_sha256, isolation, consent):
     arms = _iter_arms(design)
     specs = _metric_specs(design)
     repetitions = int(design.get("repetitions") or 1)
     repetitions = max(1, min(repetitions, 1000))
     deterministic = bool((design.get("prereg") or {}).get("deterministic"))
     run_dir = _new_run_dir(project_dir)
+    session = _start_session(project_dir, run_dir, isolation, consent, timeout)
     started_at = now_iso()
     started = time.time()
-    run_rows, evidence, log_paths = [], [], []
+    run_rows, evidence, log_paths, unit_results = [], [], [], []
     states = []
-    for arm in arms:
-        for repeat in range(1, repetitions + 1):
-            unit_dir = run_dir / arm / str(repeat)
-            unit_dir.mkdir(parents=True, exist_ok=True)
-            stdout_path = unit_dir / "stdout.log"
-            stderr_path = unit_dir / "stderr.log"
-            metrics_path = unit_dir / "metrics.json"
-            env = _base_env()
-            env.update({
-                "RESEARCH_ARM": arm,
-                "RESEARCH_SEED": str(repeat),
-                "RESEARCH_REPEAT": str(repeat),
-                "RESEARCH_METRICS_PATH": str(metrics_path.resolve()),
-            })
-            exit_code, timed_out, duration = _run_one(
-                script, script.parent, env, timeout, stdout_path, stderr_path)
-            evidence.extend([str(stdout_path), str(stderr_path)])
-            log_paths.extend([stdout_path, stderr_path])
-            values, error = _unit_values(metrics_path, specs, design_sha256)
-            if timed_out:
-                state, error = "failed", "执行超时（%ss）" % timeout
-            elif error:
-                state = "failed"
-            elif exit_code == 0:
-                state = "passed"
-            elif exit_code == 3:
-                state = "negative"
-            else:
-                state, error = "failed", "退出码 %s" % exit_code
-            states.append(state)
-            run_rows.append({
-                "arm": arm, "repeat": repeat, "seed": repeat,
-                "exitCode": exit_code, "state": state,
-                "durationSeconds": duration,
-                "values": values or {},
-            })
-            if error:
-                run_rows[-1]["error"] = error
+    try:
+        for arm in arms:
+            for repeat in range(1, repetitions + 1):
+                unit_dir = run_dir / arm / str(repeat)
+                unit_dir.mkdir(parents=True, exist_ok=True)
+                stdout_path = unit_dir / "stdout.log"
+                stderr_path = unit_dir / "stderr.log"
+                metrics_path = unit_dir / "metrics.json"
+                env = isolation_mod.base_env()
+                env.update({
+                    "RESEARCH_ARM": arm,
+                    "RESEARCH_SEED": str(repeat),
+                    "RESEARCH_REPEAT": str(repeat),
+                    "RESEARCH_METRICS_PATH": str(metrics_path.resolve()),
+                })
+                unit = session.run(script, timeout, env, stdout_path, stderr_path)
+                unit_results.append(unit)
+                evidence.extend([str(stdout_path), str(stderr_path), unit["evidencePath"]])
+                log_paths.extend([stdout_path, stderr_path, Path(unit["evidencePath"])])
+                values, error = _unit_values(metrics_path, specs, design_sha256)
+                if not unit["selfCheckOk"]:
+                    state, error = "failed", unit.get("error") or "隔离自检未通过"
+                elif unit["timedOut"]:
+                    state, error = "failed", "执行超时（%ss）" % timeout
+                elif error:
+                    state = "failed"
+                elif unit["exitCode"] == 0:
+                    state = "passed"
+                elif unit["exitCode"] == 3:
+                    state = "negative"
+                else:
+                    state, error = "failed", "退出码 %s" % unit["exitCode"]
+                states.append(state)
+                run_rows.append({
+                    "arm": arm, "repeat": repeat, "seed": repeat,
+                    "exitCode": unit["exitCode"], "state": state,
+                    "durationSeconds": unit["durationSeconds"],
+                    "values": values or {},
+                })
+                if error:
+                    run_rows[-1]["error"] = error
+    finally:
+        session.close()
     environment = {
         "python": platform.python_version(),
         "platform": platform.platform(),
@@ -236,10 +252,11 @@ def _measurement_run(project_dir, script, authorize, timeout, design,
     exit_codes = {row["exitCode"] for row in run_rows}
     logs_hash = hashlib.sha256(b"".join(path.read_bytes() for path in log_paths)).hexdigest()
     sandbox = _sandbox_meta()
+    sandbox["isolation"] = session.tier
     sandbox["codeSha256"] = environment["codeSha256"]
     sandbox["dataSha256"] = environment["dataSha256"] or None
     sandbox["authorizedBy"] = "user:cli"
-    return {
+    result = {
         "state": state,
         "summary": summary,
         "hypothesis": hypothesis,
@@ -257,10 +274,13 @@ def _measurement_run(project_dir, script, authorize, timeout, design,
                         for row in run_rows),
         "runDir": str(run_dir),
     }
+    result.update(_isolation_fields(session, unit_results, run_dir))
+    return result
 
 
 def run_experiment(project_dir, script_path, authorize, timeout=120,
-                   design=None, experiment_id=None, design_sha256=None):
+                   design=None, experiment_id=None, design_sha256=None,
+                   isolation="auto", consent=False):
     project_dir = Path(project_dir).resolve()
     if not authorize:
         return {
@@ -270,6 +290,8 @@ def run_experiment(project_dir, script_path, authorize, timeout=120,
             "sandbox": _sandbox_meta(),
             "exitCode": None,
             "durationSeconds": 0.0,
+            "isolationTier": isolation_mod.TIER_NOT_RUN,
+            "isolationEvidenceSha256": None,
         }
     script = Path(script_path).resolve()
     if not script.is_file():
@@ -277,34 +299,49 @@ def run_experiment(project_dir, script_path, authorize, timeout=120,
     if project_dir not in script.parents:
         raise RunnerError("experiment script must live inside the project directory")
     if _measurement_mode(design):
-        return _measurement_run(project_dir, script, authorize, timeout, design,
-                                experiment_id, design_sha256)
+        return _measurement_run(project_dir, script, timeout, design,
+                                experiment_id, design_sha256, isolation, consent)
     run_dir = _new_run_dir(project_dir)
+    session = _start_session(project_dir, run_dir, isolation, consent, timeout)
     stdout_path = run_dir / "stdout.log"
     stderr_path = run_dir / "stderr.log"
-    env = _base_env()
-    exit_code, timed_out, duration = _run_one(
-        script, script.parent, env, timeout, stdout_path, stderr_path)
-    if timed_out:
+    try:
+        unit = session.run(script, timeout, isolation_mod.base_env(),
+                           stdout_path, stderr_path)
+    finally:
+        session.close()
+    if not unit["selfCheckOk"]:
+        state, summary = "failed", "隔离自检未通过：%s" % (unit.get("error") or "")
+    elif unit["timedOut"]:
         state, summary = "failed", "执行超时（%ss），按失败记录" % timeout
-    elif exit_code == 0:
-        state, summary = "passed", "退出码 0，最小实验跑通"
-    elif exit_code == 3:
+    elif unit["exitCode"] == 0:
+        state, summary = "passed", "退出码 0（仅表示脚本正常退出，不构成安全边界或研究结论）"
+    elif unit["exitCode"] == 3:
         state, summary = "negative", "退出码 3，按阴性结果记录"
     else:
-        state, summary = "failed", "退出码 %s，按失败记录" % exit_code
-    logs_hash = hashlib.sha256(stdout_path.read_bytes() + stderr_path.read_bytes()).hexdigest()
+        state, summary = "failed", "退出码 %s，按失败记录" % unit["exitCode"]
+    logs_hash = hashlib.sha256(
+        stdout_path.read_bytes() + stderr_path.read_bytes()
+        + Path(unit["evidencePath"]).read_bytes()).hexdigest()
     sandbox = _sandbox_meta()
+    sandbox["isolation"] = session.tier
     sandbox["codeSha256"] = _sha256_file(script)
     sandbox["authorizedBy"] = "user:cli"
-    return {
+    result = {
         "state": state,
         "summary": summary,
-        "evidence": [str(stdout_path), str(stderr_path)],
+        "evidence": [str(stdout_path), str(stderr_path), unit["evidencePath"]],
         "logsSha256": logs_hash,
         "sandbox": sandbox,
-        "exitCode": exit_code,
-        "durationSeconds": duration,
-        "timedOut": timed_out,
+        "exitCode": unit["exitCode"],
+        "durationSeconds": unit["durationSeconds"],
+        "timedOut": unit["timedOut"],
         "runDir": str(run_dir),
+        "isolationTier": session.tier,
+        "isolationEvidenceSha256": unit["evidenceSha256"],
+        "isolationEvidencePath": unit["evidencePath"],
+        "isolationConsent": (isolation_mod.CONSENT_LABEL
+                             if session.consent and session.tier == isolation_mod.TIER_LOCAL
+                             else None),
     }
+    return result

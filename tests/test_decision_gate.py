@@ -72,6 +72,15 @@ class DecisionGateTests(unittest.TestCase):
         self.assertEqual(verdict, "proceed")
         self.assertIn("fail_open_rate", rationale)
 
+    def test_unpreregistered_exit_zero_is_not_a_conclusion(self):
+        experiment = {"payload": {"design": {"baseline": "b", "treatment": "t",
+                                             "metrics": ["m"], "stoppingRule": "s"},
+                                  "result": {"state": "passed"}}}
+        verdict, rationale = stage2._decision({}, experiment, {"blocking": []},
+                                              {"rank": "B"})
+        self.assertEqual(verdict, "augment")
+        self.assertIn("不构成", rationale)
+
     def test_c1_c2_sections_state_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             lines = stage2._c1_c2_sections(
