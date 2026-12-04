@@ -421,6 +421,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                                   if row.get("distance") == level)
                        for level in ("input", "near", "far", "very-far", "unknown")}
                       if neighbor_result.get("searchV2") else {}),
+        "taxonomy": neighbor_result.get("taxonomy") or [],
         "sources": neighbor_result["sources"],
         "neighbors": neighbor_result["neighbors"],
         "fulltextCompared": sorted(fulltext),
@@ -482,6 +483,20 @@ def _diff_section(diff):
         lines.append("注：本轮邻居均为标题/摘要比较，比较层级为 abstract-only，无法排除方法级重合；"
                      "其中 %d 条原判 low 已按下限提升为 medium。" % int(diff.get("raisedCount") or 0))
     lines.append("")
+    return lines
+
+
+def _taxonomy_section(neighbor_result):
+    if not neighbor_result.get("searchV2") or not neighbor_result.get("taxonomy"):
+        return []
+    lines = ["## 最近邻分组（taxonomy）", "",
+             "| 层级 | 含义 | 数量 | 条目 |",
+             "| --- | --- | --- | --- |"]
+    for group in neighbor_result["taxonomy"]:
+        lines.append("| %s | %s | %d | %s |" % (
+            group.get("label"), group.get("meaning"), int(group.get("count") or 0),
+            "、".join(group.get("neighborIds") or [])))
+    lines += ["", "分组直接复用 facet 距离，不另叠一层排序；未分层条目表示重排降级或信息不足。", ""]
     return lines
 
 
@@ -560,6 +575,7 @@ def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
         lines.append("不可用或跳过的来源不参与结论：%s。" % "、".join(unavailable))
         lines.append("")
     lines += _diff_section(diff)
+    lines += _taxonomy_section(neighbor_result)
     lines += ["## 对抗反证", ""]
     if redteam["blocking"]:
         for item in redteam["blocking"]:

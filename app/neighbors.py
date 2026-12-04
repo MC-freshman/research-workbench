@@ -344,6 +344,37 @@ def _citation_record(work, seed_work_id):
     }
 
 
+DISTANCE_LABELS = {
+    "near": ("近邻", "目的与机制均匹配"),
+    "far": ("远邻", "同法异题，仅机制匹配"),
+    "very-far": ("跨域", "仅应用或评测匹配"),
+    "unknown": ("未分层", "重排降级或信息不足"),
+    "input": ("本地输入", "来自用户导入的本地材料"),
+}
+
+
+def _taxonomy(neighbors):
+    """单一分组层：直接复用 A4 的 facet 距离，不再另叠一层排序。"""
+    groups = []
+    for level in ("near", "far", "very-far", "unknown", "input"):
+        rows = [row for row in neighbors if row.get("distance") == level]
+        if not rows:
+            continue
+        label, meaning = DISTANCE_LABELS[level]
+        kinds = sorted({row.get("contributionType") or "unknown" for row in rows})
+        groups.append({
+            "distance": level,
+            "label": label,
+            "meaning": meaning,
+            "count": len(rows),
+            "neighborIds": [row.get("neighborId") for row in rows],
+            "contributionTypes": kinds,
+            "summary": "%s（%s）%d 条；类型：%s" % (
+                label, meaning, len(rows), "、".join(kinds)),
+        })
+    return groups
+
+
 def _distance(row):
     """按 facet 匹配模式分层；重排降级时无法判定，如实标 unknown。"""
     if row.get("discoveredVia") == "input":
@@ -440,8 +471,10 @@ def find_neighbors_v2(contribution, max_neighbors=8, client=None, domain_documen
         row["facetBreakdown"] = score.get("breakdown") or {}
         row["expandDimensions"] = row.get("matchedDimension") or ""
         row["distance"] = _distance(row)
+        row["contributionType"] = row.get("kind") or "unknown"
     for index, row in enumerate(selected, 1):
         row["neighborId"] = "nb-%02d" % index
+    taxonomy = _taxonomy(selected)
     return {
         "query": base,
         "queries": [item.get("text") for item in queries],
@@ -456,4 +489,5 @@ def find_neighbors_v2(contribution, max_neighbors=8, client=None, domain_documen
         "expandUsage": expand_usage,
         "rerankUsage": rerank_usage,
         "citationExpansion": citation_summary,
+        "taxonomy": taxonomy,
     }

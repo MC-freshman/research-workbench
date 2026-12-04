@@ -86,6 +86,24 @@ class DistanceTests(unittest.TestCase):
         self.assertEqual(distances["Paper A"], "near")
         self.assertEqual(distances["Paper B"], "very-far")
 
+    def test_taxonomy_reuses_distance_layer(self):
+        client = ScriptedClient(rerank=[
+            {"neighborId": "nb-01", "purpose": 0.9, "mechanism": 0.9,
+             "evaluation": 0.1, "application": 0.1},
+            {"neighborId": "nb-02", "purpose": 0.1, "mechanism": 0.1,
+             "evaluation": 0.9, "application": 0.9},
+        ])
+        with SearchPatches():
+            result = neighbors.find_neighbors_v2(
+                {"problem": "base idea"}, max_neighbors=8, client=client,
+                max_queries=2, queries=_queries())
+        groups = {group["distance"]: group for group in result["taxonomy"]}
+        self.assertEqual(groups["near"]["neighborIds"], ["nb-01"])
+        self.assertEqual(groups["very-far"]["count"], 1)
+        self.assertEqual(groups["near"]["contributionTypes"], ["paper"])
+        self.assertTrue(all(row["contributionType"] == "paper"
+                            for row in result["neighbors"]))
+
     def test_degraded_rerank_marks_unknown(self):
         with SearchPatches():
             result = neighbors.find_neighbors_v2(
