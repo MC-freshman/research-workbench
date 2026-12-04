@@ -205,7 +205,9 @@ OPENAI_MODEL=gpt-4o-mini
     --llm-mode bridge --run-id s2-bridge-demo --resume
 ```
 
-阶段二候选、差异、红队、CCF、实验设计均已接桥；一个 run 内可多次暂停/恢复。search-v2 的贡献分解、概念扩展与 facet 重排仍未接桥，bridge 模式下会明确报 `not bridged` 并保留检查点，不会直连模型或静默降级。
+阶段二候选、差异、红队、CCF、实验设计，以及 search-v2 的贡献分解、概念扩展、facet 重排均已接桥；一个 run 内可多次暂停/恢复。任务超时、额度超限或结果非法时按调用点停住或降级，不静默伪造。
+
+运行与故障处理见 [MCP 桥接运行手册](docs/MCP桥接运行手册-20261204.md)。
 
 验收/联调可用假 agent（不调用模型）：
 
