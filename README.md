@@ -218,6 +218,8 @@ OPENAI_MODEL=gpt-4o-mini
 
 P5 候选评分（八维、必须带引用）接在候选主链上，**默认关闭**；只有显式加 `--score-candidate` 才会发起 `candidate_scoring` 调用，避免无意消耗 token。
 
+P7 证据图谱以 `projects/<pid>/graph/evidence-graph.json` 为文件级产物，节点为 paper / claim / limitation / contribution（另加 assumption / condition / benchmark 作结构边端点），边为 supports / contradicts / addresses / fails_under（R1 另需 assumes / evaluated_on）。每条边必须绑定非空 `spanIds`，无出处的边拒绝写入。规则 R1（未验假设）与 R2（未测失效）**零 LLM、确定性可复算**；语义弱匹配一律标 `degraded`，不冒充确定结论。阶段二报告**默认不包含**该段，只有显式加 `--evidence-graph` 才附加，缺图谱时只写“不产出结论”。只读接口：`GET /api/projects/{pid}/graph` 与 `GET /api/projects/{pid}/graph/rules`。R3/R4 与 C1/C3（贡献 × 局限二部图）本批未实现，仅留接口占位。
+
 运行与故障处理见 [MCP 桥接运行手册](docs/MCP桥接运行手册-20261204.md)。
 
 验收/联调可用假 agent（不调用模型）：
