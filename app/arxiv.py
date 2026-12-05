@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -12,6 +13,7 @@ API = "https://export.arxiv.org/api/query"
 USER_AGENT = "research-workbench/0.2 (local; contact: user)"
 MAX_PDF_BYTES = 40 * 1024 * 1024
 STOPWORDS = {"a", "an", "the", "for", "of", "to", "in", "on", "with", "and", "or", "via", "using"}
+_last_call = [0.0]
 
 
 def build_query(topic, categories=None):
@@ -102,6 +104,49 @@ def search(query, max_results=10, start=0, categories=None):
         raise ArxivError("arXiv search failed: %r" % (exc,)) from exc
     entries, total = parse_feed(raw)
     return {"query": params["search_query"], "url": url, "total": total, "entries": entries}
+
+
+def _throttle(min_interval=3.0):
+    """arXiv 官方要求低频；结构化查询两次调用之间至少间隔 3s。"""
+    wait = min_interval - (time.time() - _last_call[0])
+    if wait > 0:
+        time.sleep(wait)
+    _last_call[0] = time.time()
+
+
+def get_by_id(arxiv_id, timeout=60):
+    """按 arXiv id 直查单条（结构化查询的一支）；不存在返回 None。"""
+    arxiv_id = str(arxiv_id or "").strip()
+    if not arxiv_id:
+        return None
+    _throttle()
+    url = API + "?" + urllib.parse.urlencode({"id_list": arxiv_id, "max_results": "1"})
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read()
+    except Exception as exc:  # noqa: BLE001
+        raise ArxivError("arXiv id lookup failed: %r" % (exc,)) from exc
+    entries, _ = parse_feed(raw)
+    return entries[0] if entries else None
+
+
+def search_by_title(title, max_results=5):
+    """标题短语查询（结构化查询的一支）。"""
+    phrase = str(title or "").strip().replace('"', " ")
+    if not phrase:
+        return {"entries": []}
+    _throttle()
+    return search('ti:"%s"' % phrase, max_results=max_results)
+
+
+def search_by_author(author, max_results=10):
+    """作者查询（arXiv 无年份字段，结构化查询的一支）。"""
+    phrase = str(author or "").strip().replace('"', " ")
+    if not phrase:
+        return {"entries": []}
+    _throttle()
+    return search('au:"%s"' % phrase, max_results=max_results)
 
 
 def safe_name(arxiv_id):

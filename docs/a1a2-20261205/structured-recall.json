@@ -1,0 +1,555 @@
+{
+ "knownCount": 8,
+ "detected": 8,
+ "recall": 1.0,
+ "formHits": {
+  "openalex:identifier": 8,
+  "openalex:title": 8,
+  "openalex:author-year": 1,
+  "arxiv:identifier": 7,
+  "arxiv:title": 7,
+  "semanticscholar:identifier": 7,
+  "semanticscholar:title": 0
+ },
+ "httpCounts": {
+  "api.openalex.org": 24,
+  "export.arxiv.org": 15,
+  "api.semanticscholar.org": 16
+ },
+ "totalHttp": 55,
+ "tokenCost": {
+  "prompt_tokens": 0,
+  "completion_tokens": 0,
+  "total_tokens": 0
+ },
+ "llm": "none",
+ "items": [
+  {
+   "id": "controlvalve",
+   "identifier": "arXiv:2510.17276",
+   "doi": "10.48550/arxiv.2510.17276",
+   "arxivId": "2510.17276",
+   "canonicalTitle": "Breaking and Fixing Defenses Against Control-Flow Hijacking in Multi-Agent Systems",
+   "authors": [
+    "Rishi Jha",
+    "Harold Triedman",
+    "Justin Wagle",
+    "Vitaly Shmatikov"
+   ],
+   "year": 2026,
+   "forms": [
+    "author-year",
+    "identifier",
+    "title"
+   ],
+   "sources": {
+    "openalex": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      },
+      "author-year": {
+       "hit": false
+      }
+     }
+    },
+    "arxiv": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      }
+     }
+    },
+    "semanticscholar": {
+     "status": "unavailable",
+     "error": "HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}",
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": false
+      }
+     }
+    }
+   },
+   "found": true,
+   "errors": [
+    "semanticscholar.title: S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')"
+   ],
+   "expectedIdentifier": "arXiv:2510.17276"
+  },
+  {
+   "id": "kaer",
+   "identifier": "arXiv:2611.24839",
+   "doi": "10.48550/arxiv.2611.24839",
+   "arxivId": "2611.24839",
+   "canonicalTitle": "Kaer: Security-Aware Replanning for Multi-Agent Systems",
+   "authors": [
+    "Tushin Mallick",
+    "Evan Rose",
+    "Matthew D. Laws",
+    "Alina Oprea",
+    "Cristina Nita-Rotaru"
+   ],
+   "year": 2026,
+   "forms": [
+    "author-year",
+    "identifier",
+    "title"
+   ],
+   "sources": {
+    "openalex": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      },
+      "author-year": {
+       "hit": false
+      }
+     }
+    },
+    "arxiv": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      }
+     }
+    },
+    "semanticscholar": {
+     "status": "unavailable",
+     "error": "HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}",
+     "forms": {
+      "identifier": {
+       "hit": false
+      },
+      "title": {
+       "hit": false
+      }
+     }
+    }
+   },
+   "found": true,
+   "errors": [
+    "semanticscholar.identifier: S2Error('HTTP 404 {\"error\":\"Paper with id DOI:10.48550/arxiv.2611.24839 not found\"}\\n')",
+    "semanticscholar.title: S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')"
+   ],
+   "expectedIdentifier": "arXiv:2611.24839"
+  },
+  {
+   "id": "agent-meltdowns",
+   "identifier": "arXiv:2605.19149",
+   "doi": "10.48550/arxiv.2605.19149",
+   "arxivId": "2605.19149",
+   "canonicalTitle": "Agent Meltdowns: The Road to Hell Is Paved with Helpful Agents",
+   "authors": [
+    "Rishi Jha",
+    "Harold Triedman",
+    "Arkaprabha Bhattacharya",
+    "Vitaly Shmatikov"
+   ],
+   "year": 2026,
+   "forms": [
+    "author-year",
+    "identifier",
+    "title"
+   ],
+   "sources": {
+    "openalex": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      },
+      "author-year": {
+       "hit": false
+      }
+     }
+    },
+    "arxiv": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      }
+     }
+    },
+    "semanticscholar": {
+     "status": "unavailable",
+     "error": "HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}",
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": false
+      }
+     }
+    }
+   },
+   "found": true,
+   "errors": [
+    "semanticscholar.title: S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')"
+   ],
+   "expectedIdentifier": "arXiv:2605.19149"
+  },
+  {
+   "id": "guardrail-dos",
+   "identifier": "arXiv:2606.14517",
+   "doi": "10.48550/arxiv.2606.14517",
+   "arxivId": "2606.14517",
+   "canonicalTitle": "From Shield to Target: Denial-of-Service Attacks on LLM-Based Agent Guardrails",
+   "authors": [
+    "Yuguang Zhou",
+    "Xunguang Wang",
+    "Pingchuan Ma",
+    "Zhantong Xue",
+    "Zhaoyu Wang",
+    "Shuai Wang"
+   ],
+   "year": 2026,
+   "forms": [
+    "author-year",
+    "identifier",
+    "title"
+   ],
+   "sources": {
+    "openalex": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      },
+      "author-year": {
+       "hit": false
+      }
+     }
+    },
+    "arxiv": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      }
+     }
+    },
+    "semanticscholar": {
+     "status": "unavailable",
+     "error": "HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}",
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": false
+      }
+     }
+    }
+   },
+   "found": true,
+   "errors": [
+    "semanticscholar.title: S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')"
+   ],
+   "expectedIdentifier": "arXiv:2606.14517"
+  },
+  {
+   "id": "adaptivecap",
+   "identifier": "MDPI 2079-9292/15/21/5011",
+   "doi": "10.3390/electronics15215011",
+   "arxivId": null,
+   "canonicalTitle": "AdaptiveCap: Adaptive Capability Control for Secure and Flexible LLM Agent Workflows",
+   "authors": [
+    "Ke Li",
+    "Jun Zheng",
+    "Dianxin Wang",
+    "Zijie Hao",
+    "Hongyu Zhang",
+    "Jiamin Zheng"
+   ],
+   "year": 2026,
+   "forms": [
+    "author-year",
+    "identifier",
+    "title"
+   ],
+   "sources": {
+    "openalex": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      },
+      "author-year": {
+       "hit": false
+      }
+     }
+    },
+    "semanticscholar": {
+     "status": "unavailable",
+     "error": "HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}",
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": false
+      }
+     }
+    },
+    "arxiv": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "title": {
+       "hit": false
+      }
+     }
+    }
+   },
+   "found": true,
+   "errors": [
+    "semanticscholar.title: S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')"
+   ],
+   "expectedIdentifier": "MDPI 2079-9292/15/21/5011"
+  },
+  {
+   "id": "toma",
+   "identifier": "arXiv:2512.04129",
+   "doi": "10.48550/arxiv.2512.04129",
+   "arxivId": "2512.04129",
+   "canonicalTitle": "Don't Trust Your Upstream: Exploiting LLM Multi-Agent System via Topology-Guided Adversarial Propagation",
+   "authors": [
+    "Ruichao Liang",
+    "Le Yin",
+    "Jing Chen",
+    "Yebo Feng",
+    "Cong Wu",
+    "Xiaoyu Zhang",
+    "Huangpeng Gu",
+    "Zijian Zhang",
+    "Yang Liu"
+   ],
+   "year": 2025,
+   "forms": [
+    "author-year",
+    "identifier",
+    "title"
+   ],
+   "sources": {
+    "openalex": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      },
+      "author-year": {
+       "hit": false
+      }
+     }
+    },
+    "arxiv": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      }
+     }
+    },
+    "semanticscholar": {
+     "status": "unavailable",
+     "error": "HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}",
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": false
+      }
+     }
+    }
+   },
+   "found": true,
+   "errors": [
+    "semanticscholar.title: S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')"
+   ],
+   "expectedIdentifier": "arXiv:2512.04129"
+  },
+  {
+   "id": "flowsteer",
+   "identifier": "arXiv:2605.11514",
+   "doi": "10.48550/arxiv.2605.11514",
+   "arxivId": "2605.11514",
+   "canonicalTitle": "FlowSteer: Prompt-Only Workflow Steering Exposes Planning-Time Vulnerabilities in Multi-Agent LLM Systems",
+   "authors": [
+    "Fanxiao Li",
+    "Jiaying Wu",
+    "Tingchao Fu",
+    "Natasha Jaques",
+    "Wei Zhou",
+    "Min‐Yen Kan"
+   ],
+   "year": 2026,
+   "forms": [
+    "author-year",
+    "identifier",
+    "title"
+   ],
+   "sources": {
+    "openalex": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      },
+      "author-year": {
+       "hit": false
+      }
+     }
+    },
+    "arxiv": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      }
+     }
+    },
+    "semanticscholar": {
+     "status": "unavailable",
+     "error": "HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}",
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": false
+      }
+     }
+    }
+   },
+   "found": true,
+   "errors": [
+    "semanticscholar.title: S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')"
+   ],
+   "expectedIdentifier": "arXiv:2605.11514"
+  },
+  {
+   "id": "commit-time-authz",
+   "identifier": "arXiv:2607.10487",
+   "doi": "10.48550/arxiv.2607.10487",
+   "arxivId": "2607.10487",
+   "canonicalTitle": "Temporary Authority, Permanent Effects: Commit-Time Authorization for LLM Agents",
+   "authors": [
+    "Igor Santos-Grueiro"
+   ],
+   "year": 2026,
+   "forms": [
+    "author-year",
+    "identifier",
+    "title"
+   ],
+   "sources": {
+    "openalex": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      },
+      "author-year": {
+       "hit": true
+      }
+     }
+    },
+    "arxiv": {
+     "status": "ok",
+     "error": null,
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": true
+      }
+     }
+    },
+    "semanticscholar": {
+     "status": "unavailable",
+     "error": "HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}",
+     "forms": {
+      "identifier": {
+       "hit": true
+      },
+      "title": {
+       "hit": false
+      }
+     }
+    }
+   },
+   "found": true,
+   "errors": [
+    "semanticscholar.title: S2Error('HTTP 429 {\"message\": \"Too Many Requests. Please wait and try again or apply for a key for higher rate limits. https://www.semanticscholar.org/product/api#api-key-form\", \"code\": \"429\"}')"
+   ],
+   "expectedIdentifier": "arXiv:2607.10487"
+  }
+ ]
+}

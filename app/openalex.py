@@ -66,3 +66,32 @@ def search(query, per_page=10, api_key=None, mailto=None):
     payload = _get(url)
     works = [_normalize(item) for item in (payload.get("results") or [])]
     return {"url": url, "count": (payload.get("meta") or {}).get("count"), "works": works}
+
+
+def get_by_doi(doi, timeout=30):
+    """按 DOI 直查单条作品（结构化查询的一支）；不存在返回 None。"""
+    doi = str(doi or "").strip()
+    if not doi:
+        return None
+    url = API + "?" + urllib.parse.urlencode({"filter": "doi:" + doi, "per-page": "1"})
+    payload = _get(url, timeout=timeout)
+    works = [_normalize(item) for item in (payload.get("results") or [])]
+    return works[0] if works else None
+
+
+def search_by_author_year(author, year=None, per_page=10, timeout=30):
+    """按作者名 + 年份过滤检索（结构化查询的一支）。"""
+    author = str(author or "").strip()
+    if not author:
+        return {"works": []}
+    filters = ["raw_author_name.search:" + author]
+    if year:
+        try:
+            filters.append("publication_year:" + str(int(year)))
+        except (TypeError, ValueError):
+            pass
+    params = {"filter": ",".join(filters),
+              "per-page": str(max(1, min(int(per_page), 50)))}
+    url = API + "?" + urllib.parse.urlencode(params)
+    payload = _get(url, timeout=timeout)
+    return {"works": [_normalize(item) for item in (payload.get("results") or [])]}

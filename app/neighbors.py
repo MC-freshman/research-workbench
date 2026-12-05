@@ -283,6 +283,181 @@ def _search_once(query, per_source, include_code):
     return records, sources
 
 
+def _ref_tokens(reference):
+    """从引用中确定性取出 DOI / arXiv id；不做模糊猜测。"""
+    reference = reference or {}
+    doi = str(reference.get("doi") or "").strip().lower()
+    arxiv_id = str(reference.get("arxivId") or "").strip()
+    raw = str(reference.get("identifier") or "").strip()
+    if not doi:
+        match = re.search(r"10\.\d{4,9}/[^\s\"<>]+", raw)
+        if match:
+            doi = match.group(0).rstrip(".,;)").lower()
+    if not arxiv_id:
+        match = re.search(r"arxiv:\s*([0-9]{4}\.[0-9]{4,5}(?:v\d+)?)", raw, re.I)
+        if match:
+            arxiv_id = match.group(1)
+    return doi, arxiv_id
+
+
+def _norm_title_value(title):
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", (title or "").lower())
+
+
+def _same_record(record, doi, arxiv_id, title, source):
+    """判断某条检索结果是否就是目标引用：DOI / arXiv id / 完整标题三选一。"""
+    if not isinstance(record, dict):
+        return False
+    rec_doi = str(record.get("doi") or "").lower()
+    if rec_doi.startswith("https://doi.org/"):
+        rec_doi = rec_doi[len("https://doi.org/"):]
+    if not rec_doi:
+        rec_doi = str((record.get("externalIds") or {}).get("DOI") or "").lower()
+    if doi and rec_doi and rec_doi == doi:
+        return True
+    if source == "arxiv":
+        rec_arxiv = str(record.get("arxivId") or "")
+    else:
+        rec_arxiv = str((record.get("externalIds") or {}).get("ArXiv") or "")
+    if arxiv_id and rec_arxiv and (
+            rec_arxiv.lower().split("v")[0] == arxiv_id.lower().split("v")[0]):
+        return True
+    if title:
+        left, right = _norm_title_value(title), _norm_title_value(record.get("title"))
+        if left and right and (left == right or
+                               (len(left) >= 20 and (left in right or right in left))):
+            return True
+    return False
+
+
+def structured_lookup(reference, per_source=5, include_s2=True,
+                      include_author_year=True):
+    """对已知引用做确定性结构化检索：DOI/arXiv 直查 → 标题短语 → 作者+年份。
+
+    只用可回指的查询形态，输出逐源逐形态命中；不调参、不做模糊匹配。
+    """
+    reference = dict(reference or {})
+    doi, arxiv_id = _ref_tokens(reference)
+    title = str(reference.get("title") or "").strip()
+    result = {
+        "id": reference.get("id"),
+        "identifier": reference.get("identifier"),
+        "doi": doi or None,
+        "arxivId": arxiv_id or None,
+        "canonicalTitle": None,
+        "authors": [],
+        "year": None,
+        "forms": [],
+        "sources": {},
+        "found": False,
+        "errors": [],
+    }
+
+    def record(source, form, error, hit):
+        row = result["sources"].setdefault(
+            source, {"status": "ok", "error": None, "forms": {}})
+        if error:
+            row["status"] = "unavailable"
+            row["error"] = str(error)[:300]
+        row["forms"][form] = {"hit": bool(hit)}
+
+    def adopt(record_data, source):
+        if not result["canonicalTitle"]:
+            result["canonicalTitle"] = record_data.get("title") or None
+        if not result["authors"]:
+            result["authors"] = list(record_data.get("authors") or [])
+        if not result["year"]:
+            year = record_data.get("year")
+            if not year and source == "arxiv":
+                year = (record_data.get("published") or "")[:4]
+            result["year"] = year or None
+
+    if doi:
+        try:
+            work = openalex.get_by_doi(doi)
+            error = None
+        except Exception as exc:  # noqa: BLE001
+            work, error = None, exc
+            result["errors"].append("openalex.identifier: %r" % (exc,))
+        hit = bool(work and _same_record(work, doi, arxiv_id, title, "openalex"))
+        record("openalex", "identifier", error, hit)
+        if hit:
+            adopt(work, "openalex")
+    if arxiv_id:
+        try:
+            entry = arxiv.get_by_id(arxiv_id)
+            error = None
+        except Exception as exc:  # noqa: BLE001
+            entry, error = None, exc
+            result["errors"].append("arxiv.identifier: %r" % (exc,))
+        hit = bool(entry and _same_record(entry, doi, arxiv_id, title, "arxiv"))
+        record("arxiv", "identifier", error, hit)
+        if hit:
+            adopt(entry, "arxiv")
+    if include_s2 and (doi or arxiv_id):
+        paper_id = ("DOI:" + doi) if doi else ("arXiv:" + arxiv_id)
+        try:
+            paper = semanticscholar.get_paper(paper_id)
+            error = None
+        except Exception as exc:  # noqa: BLE001
+            paper, error = None, exc
+            result["errors"].append("semanticscholar.identifier: %r" % (exc,))
+        hit = bool(paper and _same_record(paper, doi, arxiv_id, title, "semanticscholar"))
+        record("semanticscholar", "identifier", error, hit)
+        if hit:
+            adopt(paper, "semanticscholar")
+
+    # 标识直查没拿到标题时，退回引用自带标题（若有）做标题短语查询。
+    canonical = result["canonicalTitle"] or title
+    if canonical:
+        try:
+            works = openalex.search(canonical, per_page=per_source).get("works") or []
+            error = None
+        except Exception as exc:  # noqa: BLE001
+            works, error = [], exc
+            result["errors"].append("openalex.title: %r" % (exc,))
+        hit = any(_same_record(row, doi, arxiv_id, canonical, "openalex") for row in works)
+        record("openalex", "title", error, hit)
+        try:
+            entries = arxiv.search_by_title(
+                canonical, max_results=per_source).get("entries") or []
+            error = None
+        except Exception as exc:  # noqa: BLE001
+            entries, error = [], exc
+            result["errors"].append("arxiv.title: %r" % (exc,))
+        hit = any(_same_record(row, doi, arxiv_id, canonical, "arxiv") for row in entries)
+        record("arxiv", "title", error, hit)
+        if include_s2:
+            try:
+                papers = semanticscholar.search_papers(
+                    canonical, limit=per_source).get("papers") or []
+                error = None
+            except Exception as exc:  # noqa: BLE001
+                papers, error = [], exc
+                result["errors"].append("semanticscholar.title: %r" % (exc,))
+            hit = any(_same_record(row, doi, arxiv_id, canonical, "semanticscholar")
+                      for row in papers)
+            record("semanticscholar", "title", error, hit)
+
+    author = (result["authors"] or [""])[0]
+    if include_author_year and author and result["year"]:
+        try:
+            works = openalex.search_by_author_year(
+                author, result["year"], per_page=per_source).get("works") or []
+            error = None
+        except Exception as exc:  # noqa: BLE001
+            works, error = [], exc
+            result["errors"].append("openalex.author-year: %r" % (exc,))
+        hit = any(_same_record(row, doi, arxiv_id, canonical, "openalex") for row in works)
+        record("openalex", "author-year", error, hit)
+
+    result["forms"] = sorted({form for row in result["sources"].values()
+                              for form in row["forms"]})
+    result["found"] = any(form.get("hit") for row in result["sources"].values()
+                          for form in row["forms"].values())
+    return result
+
+
 def _rotate(records, max_neighbors):
     groups = {}
     for record in records:
