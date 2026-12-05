@@ -1,0 +1,75 @@
+{
+ "mode": "run",
+ "p7c1Describe": {
+  "findings": 1,
+  "llmUsed": true,
+  "templateFallbacks": 0,
+  "samples": [
+   {
+    "rule": "R1",
+    "source": "llm",
+    "description": "方法「Method A」宣示假设「Assumption A」，但未见覆盖该假设的 evaluated_on 边；按 R1 记为测量空白候选。"
+   }
+  ]
+ },
+ "p7c1GapWrite": {
+  "proposals": 1,
+  "persisted": 0,
+  "coverage": [
+   "INSUFFICIENT_COVERAGE"
+  ],
+  "statuses": [
+   "candidate"
+  ]
+ },
+ "b3": {
+  "neighbors": 4,
+  "units": {
+   "nb-01": 1,
+   "nb-02": 1,
+   "nb-03": 1
+  },
+  "degraded": {
+   "nb-01": false,
+   "nb-02": false,
+   "nb-03": false
+  },
+  "compareLevel": "mixed",
+  "rows": [
+   {
+    "neighborId": "nb-01",
+    "compareLevel": "fulltext",
+    "fulltextDegraded": false,
+    "risk": "medium"
+   },
+   {
+    "neighborId": "nb-02",
+    "compareLevel": "fulltext",
+    "fulltextDegraded": false,
+    "risk": "medium"
+   },
+   {
+    "neighborId": "nb-03",
+    "compareLevel": "fulltext",
+    "fulltextDegraded": false,
+    "risk": "medium"
+   },
+   {
+    "neighborId": "nb-04",
+    "compareLevel": "abstract-only",
+    "fulltextDegraded": false,
+    "risk": "medium"
+   }
+  ]
+ },
+ "llmCalls": 2,
+ "tokenCost": {
+  "prompt_tokens": 1754,
+  "completion_tokens": 533,
+  "total_tokens": 2287
+ },
+ "httpCounts": {
+  "open.bigmodel.cn": 2
+ },
+ "totalHttp": 2
+}
