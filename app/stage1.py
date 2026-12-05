@@ -333,7 +333,7 @@ def run(project_id, topic, data_dir=None, max_papers=3, model=None, page_limit=1
                 warnings.append({"stage": "gap-llm", "error": gap_stats["error"]})
         else:
             from .coverage import _heuristic_gaps
-            gaps = _heuristic_gaps(coverage, search_meta)
+            gaps = _heuristic_gaps(coverage, search_meta, dimensions)
         gap_records = [store.create_entity(project_id, "gap", gap) for gap in gaps]
         checkpoint_doc["gapIds"] = [gap["id"] for gap in gap_records]
         persist()
@@ -515,11 +515,10 @@ def _c1_evidence_pipeline(project_id, data_dir, domain, store, topic, papers, cl
     for gap in gap_records:
         payload = dict(gap.get("payload") or {})
         dimension = payload.get("dimension")
-        if dimension not in dimension_ids:
-            gate_rows.append({"gapId": gap["id"], "gated": False,
-                              "status": payload.get("status"), "dimension": dimension,
-                              "reason": "gap 未声明领域评价维度，未进入 G0–G5"})
-            continue
+        dimension_known = dimension in dimension_ids
+        if not dimension_known:
+            dimension = "unknown"
+            payload["dimension"] = dimension
         payload["protocolId"] = protocol_doc["protocolId"]
         payload["protocolSha256"] = protocol_mod.protocol_sha256(protocol_doc)
         payload["screeningLogId"] = screening["protocolId"]
@@ -558,13 +557,13 @@ def _c1_evidence_pipeline(project_id, data_dir, domain, store, topic, papers, cl
             store.update_entity(project_id, "gap", gap["id"], payload)
             failed = [key for key in gap_gate.GATE_KEYS if not gate[key]]
             gate_rows.append({"gapId": gap["id"], "gated": True, "status": "candidate",
-                              "dimension": dimension, "failed": failed,
-                              "message": exc.message})
+                              "dimension": dimension, "dimensionKnown": dimension_known,
+                              "failed": failed, "message": exc.message})
         else:
             store.update_entity(project_id, "gap", gap["id"], updated)
             gate_rows.append({"gapId": gap["id"], "gated": True,
                               "status": updated.get("status"), "dimension": dimension,
-                              "failed": []})
+                              "dimensionKnown": dimension_known, "failed": []})
 
     progress("C1 证据：协议 %s；矩阵 %s；gap 门槛 %d 条" % (
         protocol_doc["protocolId"],
@@ -624,17 +623,24 @@ def _c1_section(c1):
             dimension_id, labels.get(summary.get("verdict"), summary.get("verdict")),
             summary.get("support", 0), summary.get("oppose", 0),
             summary.get("untested", 0), coverage))
-    lines += ["", "| gap | 维度 | 门槛状态 | 未过关卡 |", "| --- | --- | --- | --- |"]
+    lines += ["", "| gap | 维度 | 结论 | 未过关卡 |", "| --- | --- | --- | --- |"]
     for row in c1["gates"]:
         if not row.get("gated"):
             lines.append("| %s | %s | 未进入门槛 | %s |" % (
                 row["gapId"], row.get("dimension") or "-", row.get("reason") or ""))
+            continue
+        if row.get("dimensionKnown") is False:
+            conclusion = "candidate（维度不明，证据不足）"
+        elif row.get("failed"):
+            conclusion = "candidate（门槛未过）"
         else:
-            lines.append("| %s | %s | %s | %s |" % (
-                row["gapId"], row.get("dimension"), row.get("status"),
-                "、".join(row.get("failed") or []) or "无"))
+            conclusion = "%s（门槛通过，未 approved）" % row.get("status")
+        lines.append("| %s | %s | %s | %s |" % (
+            row["gapId"], row.get("dimension") or "-", conclusion,
+            "、".join(row.get("failed") or []) or "无"))
     lines += ["", "> C1 只证明“在本次协议范围内未检出”，不证明世界上不存在；"
-                  "未过门槛的 gap 停在 candidate，不得据此继续写作。", ""]
+                  "未过门槛或维度不明的 gap 均停在 candidate，不得写成 uncovered，"
+                  "也不得据此继续写作。", ""]
     return lines
 
 
@@ -721,7 +727,18 @@ def _report_markdown(topic, search, project, catalog, papers, claims, coverage, 
         payload = gap["payload"]
         lines.append("### %s · %s（priority %.1f）" % (gap["id"], payload["statement"][:80], payload["priority"]))
         lines.append("")
-        lines.append("- 类型：%s；置信度：%.2f" % (payload["regionType"], payload["confidence"]))
+        gate = payload.get("gate") or {}
+        gate_passed = (payload.get("status") == "screened"
+                       and all(gate.get(key) for key in ("g0", "g1", "g2", "g3", "g4", "g5")))
+        region = payload["regionType"]
+        if not gate_passed and region == "uncovered":
+            region = "candidate（证据不足，未认定为 uncovered）"
+        lines.append("- 类型：%s；维度：%s；置信度：%.2f" % (
+            region, payload.get("dimension") or "unknown", payload["confidence"]))
+        lines.append("- 门槛：%s" % (
+            "通过（%s）" % payload.get("status") if gate_passed
+            else "未过：%s" % ("、".join(key for key in ("g0", "g1", "g2", "g3", "g4", "g5")
+                                        if not gate.get(key)) or "未评估")))
         lines.append("- 证据：%s" % payload["notes"][:300])
         lines.append("")
     lines += ["## 限制与未做", "",

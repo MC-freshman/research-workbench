@@ -271,7 +271,7 @@ class C1PipelineTests(unittest.TestCase):
             self.assertEqual(stored["payload"]["status"], "screened")
             self.assertTrue(stored["payload"]["gate"]["g0"])
 
-    def test_gap_without_dimension_is_not_gated(self):
+    def test_gap_without_dimension_is_gated_as_unknown(self):
         with tempfile.TemporaryDirectory() as tmp:
             data_dir = Path(tmp)
             store = ProjectStore(data_dir, ContractSet(ROOT / "contracts"))
@@ -287,10 +287,18 @@ class C1PipelineTests(unittest.TestCase):
             result = stage1._c1_evidence_pipeline(
                 project_id, data_dir, profile, store, "agent tool boundary",
                 [], [], [gap], [], lambda message: None, searcher=self._searcher)
-            self.assertFalse(result["gates"][0]["gated"])
+            row = result["gates"][0]
+            self.assertTrue(row["gated"])
+            self.assertEqual(row["dimension"], "unknown")
+            self.assertFalse(row["dimensionKnown"])
+            self.assertEqual(row["status"], "candidate")
+            self.assertIn("candidate（维度不明，证据不足）", "\n".join(
+                stage1._c1_section(result)))
             stored = store.get_entity(project_id, "gap", gap["id"])
             self.assertEqual(stored["payload"]["status"], "candidate")
-            self.assertNotIn("protocolId", stored["payload"])
+            self.assertEqual(stored["payload"]["dimension"], "unknown")
+            self.assertIn("protocolId", stored["payload"])
+            self.assertTrue(stored["payload"]["gate"])
 
 
 if __name__ == "__main__":

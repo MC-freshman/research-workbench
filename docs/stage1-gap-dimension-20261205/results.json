@@ -1,0 +1,132 @@
+{
+ "mode": "run",
+ "runId": "s1-0321b29c",
+ "papers": 1,
+ "claims": 5,
+ "gaps": [
+  {
+   "id": "gap-b1e8e356",
+   "dimension": "robustness",
+   "regionType": "context-gap",
+   "status": "candidate",
+   "gate": {
+    "checkedAt": "2026-12-05T03:18:01Z",
+    "g0": true,
+    "g1": true,
+    "g2": false,
+    "g3": false,
+    "g4": true,
+    "g5": true
+   },
+   "dimensionKnown": true,
+   "gated": true,
+   "failed": [
+    "g2",
+    "g3"
+   ],
+   "message": "gap 未通过门槛 g2, g3（g2 该维度未达到 ≥2 个可用库 0 篇或 ≥2 个独立来源一致结论；g3 缺少 counterexampleSearch 记录）"
+  },
+  {
+   "id": "gap-9eb142ad",
+   "dimension": "threat-coverage",
+   "regionType": "context-gap",
+   "status": "candidate",
+   "gate": {
+    "checkedAt": "2026-12-05T03:18:01Z",
+    "g0": true,
+    "g1": true,
+    "g2": false,
+    "g3": false,
+    "g4": true,
+    "g5": true
+   },
+   "dimensionKnown": true,
+   "gated": true,
+   "failed": [
+    "g2",
+    "g3"
+   ],
+   "message": "gap 未通过门槛 g2, g3（g2 该维度未达到 ≥2 个可用库 0 篇或 ≥2 个独立来源一致结论；g3 缺少 counterexampleSearch 记录）"
+  },
+  {
+   "id": "gap-55df80e9",
+   "dimension": "evaluation-comparability",
+   "regionType": "context-gap",
+   "status": "candidate",
+   "gate": {
+    "checkedAt": "2026-12-05T03:18:01Z",
+    "g0": true,
+    "g1": true,
+    "g2": false,
+    "g3": false,
+    "g4": true,
+    "g5": true
+   },
+   "dimensionKnown": true,
+   "gated": true,
+   "failed": [
+    "g2",
+    "g3"
+   ],
+   "message": "gap 未通过门槛 g2, g3（g2 该维度未达到 ≥2 个可用库 0 篇或 ≥2 个独立来源一致结论；g3 缺少 counterexampleSearch 记录）"
+  },
+  {
+   "id": "gap-9033aaba",
+   "dimension": "deployment-cost",
+   "regionType": "context-gap",
+   "status": "candidate",
+   "gate": {
+    "checkedAt": "2026-12-05T03:18:01Z",
+    "g0": true,
+    "g1": true,
+    "g2": false,
+    "g3": false,
+    "g4": true,
+    "g5": true
+   },
+   "dimensionKnown": true,
+   "gated": true,
+   "failed": [
+    "g2",
+    "g3"
+   ],
+   "message": "gap 未通过门槛 g2, g3（g2 该维度未达到 ≥2 个可用库 0 篇或 ≥2 个独立来源一致结论；g3 缺少 counterexampleSearch 记录）"
+  }
+ ],
+ "allGated": true,
+ "gatedCount": 4,
+ "totalGaps": 4,
+ "c1TableRows": [
+  "| gap-b1e8e356 | robustness | candidate（门槛未过） | g2、g3 |",
+  "| gap-9eb142ad | threat-coverage | candidate（门槛未过） | g2、g3 |",
+  "| gap-55df80e9 | evaluation-comparability | candidate（门槛未过） | g2、g3 |",
+  "| gap-9033aaba | deployment-cost | candidate（门槛未过） | g2、g3 |"
+ ],
+ "previousBatch": {
+  "runId": "s1-745c38df",
+  "gated": 0,
+  "totalGaps": 4,
+  "reason": "dimension=null，未进入 G0–G5"
+ },
+ "usage": {
+  "prompt_tokens": 2446,
+  "completion_tokens": 1109,
+  "total_tokens": 3555
+ },
+ "warnings": [],
+ "totalHttp": 10,
+ "httpCounts": {
+  "export.arxiv.org": 2,
+  "arxiv.org": 1,
+  "open.bigmodel.cn": 2,
+  "api.openalex.org": 1,
+  "api.github.com": 2,
+  "api.semanticscholar.org": 1,
+  "services.nvd.nist.gov": 1
+ },
+ "backup": "C:\\Users\\wk\\AppData\\Local\\Temp\\b99-backup-dim-20261205-111705",
+ "b99After": {
+  "entries": 40,
+  "bytes": 14658465
+ }
+}

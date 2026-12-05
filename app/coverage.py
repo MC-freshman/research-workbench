@@ -21,7 +21,8 @@ GAP_SYSTEM = """你是严谨的科研空白审查员。只输出 JSON，不输�
 6. statement 与 rationale 用中文；statement 必须描述研究面的空白（缺少什么对照、哪个情境未验证、
    哪组证据冲突未解），不得只复述单篇论文的局限。
 7. 如果 evidenceClaimIds 只来自 1 篇论文，regionType 不得用 uncovered，且 confidence 不超过 0.5。
-8. 若输入给出 dimensions 列表，dimension 必须取其中一个 id；不给则省略该字段，不得编造。
+8. 若输入给出 dimensions 列表，dimension 必须取其中一个 id；确实无法归类时写 unknown，
+   不得编造新维度名；不给 dimensions 则省略该字段。
 输出格式：{"gaps":[{"statement":"...","regionType":"...","dimension":"...",
 "evidenceClaimIds":["clm-..."],"confidence":0.6,
 "scores":{"novelty":0.6,"feasibility":0.6,"impact":0.6,"evidenceStrength":0.5},
@@ -87,6 +88,16 @@ def build_coverage(domain_document, papers, claims):
     return rows
 
 
+def _match_dimension(text, dimensions):
+    """只在 evaluationDimensions 的既有 id/name 里匹配，不新造维度名。"""
+    normalized = _normalize(text)
+    for dimension in dimensions or []:
+        for needle in (dimension.get("id"), dimension.get("name")):
+            if needle and _normalize(needle) in normalized:
+                return dimension["id"]
+    return None
+
+
 def _clamp(value, default=0.5):
     try:
         number = float(value)
@@ -150,7 +161,8 @@ def synthesize_gaps(client, topic, claims, coverage, search_meta, max_gaps=4, di
     except (BridgePending, BridgeBudgetExceeded):
         raise
     except Exception as exc:  # noqa: BLE001 - LLM 失败时退回启发式
-        return _heuristic_gaps(coverage, search_meta), {"error": repr(exc)[:200], "usage": {}}
+        return _heuristic_gaps(coverage, search_meta, dimensions), {
+            "error": repr(exc)[:200], "usage": {}}
     if not isinstance(raw_gaps, list):
         raw_gaps = []
     known = {row["id"]: row for row in digest}
@@ -178,28 +190,33 @@ def synthesize_gaps(client, topic, claims, coverage, search_meta, max_gaps=4, di
             ",".join(evidence), str(raw.get("rationale") or "")[:800], extra_note)
         dimension = str(raw.get("dimension") or "").strip()
         if dimension not in allowed_dimensions:
-            dimension = None
+            dimension = (_match_dimension(statement + " " + str(raw.get("rationale") or ""),
+                                          dimensions) or "unknown")
         gaps.append(_gap_payload(statement, region_type, confidence,
                                  scores, paper_ids, search_meta, notes,
                                  evidence_claim_ids=evidence, dimension=dimension))
     if not gaps:
-        return _heuristic_gaps(coverage, search_meta), {"usage": usage}
+        return _heuristic_gaps(coverage, search_meta, dimensions), {"usage": usage}
     return gaps, {"usage": usage}
 
 
-def _heuristic_gaps(coverage, search_meta):
+def _heuristic_gaps(coverage, search_meta, dimensions=None):
     gaps = []
     for row in coverage:
         if row["status"] == "uncovered":
             scores = {"novelty": 0.45, "feasibility": 0.5, "impact": 0.45, "evidenceStrength": 0.25}
             statement = "在本次检索范围内未检出关于「%s」的工作，需扩大来源后复核" % row["term"]
+            dimension = _match_dimension(statement, dimensions) or "unknown"
             gaps.append(_gap_payload(statement, "uncovered", 0.35, scores, [], search_meta,
-                                     "启发式生成：仅基于术语提及覆盖，未做跨库复核。"))
+                                     "启发式生成：仅基于术语提及覆盖，未做跨库复核。",
+                                     dimension=dimension))
         elif row["status"] == "partially-covered" and len(gaps) < 5:
             scores = {"novelty": 0.35, "feasibility": 0.55, "impact": 0.4, "evidenceStrength": 0.3}
             statement = "「%s」仅见少量工作，缺少系统对照与统一指标" % row["term"]
+            dimension = _match_dimension(statement, dimensions) or "unknown"
             gaps.append(_gap_payload(statement, "partially-covered", 0.35, scores, row["papers"],
-                                     search_meta, "启发式生成：需最近邻查重后再定级。"))
+                                     search_meta, "启发式生成：需最近邻查重后再定级。",
+                                     dimension=dimension))
         if len(gaps) >= 5:
             break
     return gaps
