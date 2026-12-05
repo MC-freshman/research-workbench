@@ -1,0 +1,7 @@
+﻿2026-12-05T15:41:39.382+08:00 [info] [mcp.config.usrlocalmcp.research-workbench-mcp] MCPClient#onStderr [Server Internal Log] Traceback (most recent call last):
+2026-12-05T15:41:39.384+08:00 [info] [mcp.config.usrlocalmcp.research-workbench-mcp] MCPClient#onStderr [Server Internal Log] UnicodeEncodeError: 'utf-8' codec can't encode character '\udcae' in position 242: surrogates not allowed
+2026-12-05T15:41:39.401+08:00 [error] [mcp.config.usrlocalmcp.research-workbench-mcp] MCPClient#onClose 
+2026-12-05T15:41:39.401+08:00 [info] [mcp.config.usrlocalmcp.research-workbench-mcp] MCPServerManager#onClose Disconnected.
+2026-12-05T15:41:39.402+08:00 [error] [mcp.config.usrlocalmcp.research-workbench-mcp] MCPClient#callTool Connection closed
+2026-12-05T15:41:39.402+08:00 [error] [mcp.config.usrlocalmcp.research-workbench-mcp] MCPServerManager#callTool (research_validate_result) failed: Connection closed
+2026-12-05T15:41:39.402+08:00 [error] [mcp.config.usrlocalmcp.research-workbench-mcp] ExtHostMCPService#$callTool (research_validate_result) Error Connection closed

@@ -1,0 +1,103 @@
+{
+  "session": "A6-final-host-loop-recheck",
+  "date": "2026-12-05",
+  "timezone": "Asia/Shanghai",
+  "mount": {
+    "mounted": true,
+    "serverName": "research-workbench-mcp",
+    "toolsListed": ["research_next_task", "research_submit_result", "research_task_status", "research_validate_result"],
+    "binding": {
+      "config": "C:\\Users\\wk\\AppData\\Roaming\\Trae CN\\User\\mcp.json",
+      "command": "E:\\ai\\ai软件开发\\科研研究系统\\.venv\\Scripts\\python.exe",
+      "args": ["mcp_server.py", "--data-dir", "E:\\ai\\ai软件开发\\科研研究系统\\projects", "--project", "prj-b99cd428", "--run-id", "trae-s1", "--max-tasks", "64"],
+      "hostProcess": "PID 23020 (.venv python, matches config)"
+    }
+  },
+  "producer": {
+    "approach": "no-network; 在 prj-b99cd428 的临时副本上经阶段一同一 BridgeClient(extract_claims) 路径生成任务，内容复用上一轮同篇真实论文解析片段",
+    "tempCopy": { "fileCount": 33, "totalBytes": 14658465 },
+    "taskId": "req-87bf04daa41220d537cc67af",
+    "callSite": "extract_claims",
+    "u2217CountInUser": 2,
+    "gbkEncodeFullTaskResponse": "UnicodeEncodeError at position 2141",
+    "initialStatus": "queued",
+    "initialAttempts": 0,
+    "initialLease": null
+  },
+  "hostCalls": [
+    {
+      "seq": 1,
+      "tool": "research_next_task",
+      "params": {},
+      "clientResult": { "taskReturned": true, "status": "leased", "attempts": 1, "leaseId": "lease-d0468324e0b8", "leasedAt": "2026-12-05T07:41:17Z", "expiresAt": "2026-12-05T07:51:17Z" },
+      "containsU2217": true,
+      "error": null,
+      "observedAt": "2026-12-05T15:41:17+08:00",
+      "latency": "<1s (lease leasedAt 与请求同一秒)"
+    },
+    {
+      "seq": 2,
+      "tool": "research_next_task",
+      "params": {},
+      "clientResult": { "task": null },
+      "note": "租约生效，未重复派发",
+      "error": null,
+      "observedAt": "2026-12-05T15:41:30+08:00"
+    },
+    {
+      "seq": 3,
+      "tool": "research_validate_result",
+      "params": { "taskId": "req-87bf04daa41220d537cc67af", "result": "3 claims (extract-answer)" },
+      "clientResult": null,
+      "errorCode": 6003,
+      "error": "Connection closed",
+      "observedAt": "2026-12-05T15:41:39.377+08:00",
+      "crashAt": "2026-12-05T15:41:39.384+08:00",
+      "latencyToCrash": "approx 7 ms",
+      "serverCrash": "UnicodeEncodeError: 'utf-8' codec can't encode character '\\udcae' in position 242: surrogates not allowed",
+      "crashSite": "app/bridge_store.py:238 canonical(result).encode('utf-8')"
+    },
+    {
+      "seq": 4,
+      "tool": "research_task_status",
+      "params": { "taskId": "req-87bf04daa41220d537cc67af" },
+      "clientResult": null,
+      "errorCode": 6002,
+      "error": "Tool research_task_status not found in mcp server mcp.config.usrlocalmcp.research-workbench-mcp",
+      "note": "进程崩溃后工具注册丢失（与上一轮同一模式）",
+      "observedAt": "2026-12-05T15:41:39+08:00"
+    }
+  ],
+  "hostCallCounts": { "research_next_task": 2, "research_task_status": 1, "research_validate_result": 1, "research_submit_result": 0, "total": 4 },
+  "loopNotCompleted": {
+    "reason": "validate 跳在把中文结果序列化时因 stdin 解码为代理字符而崩溃，进程退出、工具注册丢失；submit/replay/status 无法经宿主执行",
+    "notFakedViaStdio": true
+  },
+  "finding": {
+    "defectId": "D-A6-02",
+    "stdoutHalf": "PASS：首跳 next_task 返回含 U+2217 的完整任务且不崩溃，证明 response 写出侧 UTF-8 修复生效",
+    "stdinHalf": "FAIL：sys.stdin 仍为 cp936；Trae 以 UTF-8 发送含中文参数，被 cp936+surrogateescape 解码出 13 个孤立代理字符，canonical().encode('utf-8') 抛 surrogates not allowed",
+    "localDiagnostic": "live-20261205-final/stdin-diagnostic.json：与宿主 traceback 同位（position 242 / U+DCAE）",
+    "remediation": "main() 对 sys.stdin 也执行 _force_utf8（必要时 errors='strict' 或 'replace'），重载 Trae 后再跑宿主闭环"
+  },
+  "restore": {
+    "originalFileCount": 33,
+    "originalTotalBytes": 14658465,
+    "restoredFileCount": 33,
+    "restoredTotalBytes": 14658465,
+    "changedOrNew": 0,
+    "missing": 0,
+    "runsDirRemoved": true,
+    "tempWorkDirRemoved": true,
+    "baselineMatch": true
+  },
+  "evidenceFiles": [
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205-final\\original-manifest-before.json",
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205-final\\host-log\\mcp-servers-host.log",
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205-final\\host-log\\traceback-and-errors.txt",
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205-final\\host-run\\request-leased.json",
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205-final\\host-run\\events.jsonl",
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205-final\\producer-run\\requests\\req-87bf04daa41220d537cc67af.json",
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205-final\\restore-after.json"
+  ]
+}

@@ -1,0 +1,35 @@
+{
+ "schema": "a6-stdin-sim/v1",
+ "date": "2026-12-05",
+ "purpose": "本地模拟 A6 stdin 半：cp936+surrogateescape 解码 UTF-8 中文请求，validate 不得崩溃",
+ "environment": {
+  "python": "E:\\ai\\ai软件开发\\科研研究系统\\.venv\\Scripts\\python.exe",
+  "PYTHONIOENCODING": "gbk",
+  "PYTHONUTF8": "0",
+  "stdinBytes": "utf-8",
+  "decodeSimulated": "cp936+surrogateescape"
+ },
+ "hostEvidence": {
+  "file": "docs/a6-mcp-20261205/live-20261205-final/stdin-diagnostic.json",
+  "surrogateCharsInResult": 13,
+  "error": "UnicodeEncodeError: surrogates not allowed at position 242 (U+DCAE)"
+ },
+ "fixed": {
+  "returncode": 0,
+  "stdoutLines": 2,
+  "validateOk": true,
+  "isError": false,
+  "stderrTail": "",
+  "status": "PASS"
+ },
+ "dirtyDecode": {
+  "surrogateCharsInResult": 3,
+  "note": "本地短样本得到 3 个代理字符；宿主长样本为 13 个，属同一失败类"
+ },
+ "oldStoreControl": {
+  "baselineCommit": "7ad11df",
+  "status": "REPRODUCED",
+  "error": "'utf-8' codec can't encode characters in position 4-5: surrogates not allowed"
+ },
+ "conclusion": "stdin 重配 UTF-8(strict) 后 validate 通过；旧 bridge_store 在代理字符上必然崩溃，已由 canonical_bytes/safe_json_text 兜底。"
+}

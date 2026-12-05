@@ -1,0 +1,15 @@
+{
+  "purpose": "Diagnostic only (not a host loop, submits nothing): reproduce the stdin half of D-A6-02",
+  "simulation": {
+    "stdinEncoding": "cp936/gbk",
+    "errorHandler": "surrogateescape",
+    "input": "UTF-8 JSON-RPC request carrying a Chinese result object"
+  },
+  "observed": {
+    "surrogateCharsInResult": 13,
+    "canonicalEncodeVerdict": "UnicodeEncodeError: surrogates not allowed at position 242 (char U+DCAE)"
+  },
+  "hostTraceback": "UnicodeEncodeError: 'utf-8' codec can't encode character '\\udcae' in position 242: surrogates not allowed",
+  "match": "identical position and code point to the live host traceback",
+  "conclusion": "request-read side (sys.stdin) is still cp936; stdout/response side fix is effective"
+}
