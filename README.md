@@ -178,8 +178,8 @@ OPENAI_MODEL=gpt-4o-mini
 
 所有模型调用点只有两条路径，默认 `api`：
 
-- **`api`**：系统直连 OpenAI 兼容远程端点，从 `.env` / 环境变量读 key；不需要宿主。
-- **`bridge`**：只发任务、收结果，用宿主 harness 的额度；**不创建模型客户端、不读 key**，需要另起 `mcp_server.py` 由 agent 作答。
+- **`api`**：`app/api.py` + `app/llm.py` 直连 OpenAI 兼容远程端点，从 `.env` / 环境变量读 key；不需要宿主。
+- **`bridge`**：`app/bridge.py` 只发任务、`app/bridge_store.py` 落任务/租约/结果/事件，用宿主 harness 的额度；**不创建模型客户端、不读 key**，需要另起 `mcp_server.py` 由 agent 作答。
 
 `--llm-mode` 只接受这两个值；旧名 `direct` 在代码里按 `api` 的别名兼容。阶段一（`extract_claims`、`synthesize_gaps`）与阶段二（`build_candidate`、`build_diff_table`、`red_team`、`assess_ccf`、`design_experiment`、`contribution`、`query_expand`、`neighbors_rerank`、`candidate_scoring`）的全部调用点在两种模式下都已覆盖：bridge 下不存在“偷偷回落到直连”的路径，未接桥的调用点直接报错停住。每个 run 的 `stage1-*.json` / `stage2-*.json` 记录 `llmMode`、`model`、`usageSource`；bridge 另记 `bridgeStore`（任务与结果的可回读目录）。`--dry-run` 只写计划，不创建任何客户端。
 
@@ -270,6 +270,16 @@ python entry.py conflicts --project prj-xxxxxxxx --max-pairs 20
 
 `--confirm-continue` / `--authorize` 是研究者的显式确认；缺失时 CLI 分别以 `NEED_CONFIRMATION` / `NEED_AUTHORIZATION` 退出。`conflicts` 只合并冲突条目，不覆盖人工 `supported`，每对与整批都写审计。
 
+**新增 CLI 参数（摘要）**
+
+| 参数 / 子命令 | 作用 | 默认 |
+| --- | --- | --- |
+| `--isolation auto\|wsl\|local` | 实验隔离档位；`wsl` 真隔离优先，`local` 为 fail-closed 降级 | `auto` |
+| `--consent-local` | 允许 `local` 降级执行；当次显式同意，结果标 `not-a-security-boundary` | 关闭 |
+| `--score-candidate` | 开启 P5 八维候选评分（每候选一次模型调用） | 关闭 |
+| `--evidence-graph` | 阶段二报告附加 P7 证据图谱段；缺图谱只写“不产出结论” | 关闭 |
+| `conflicts` 子命令 | 按同子问题/同指标规则列可比 claim 对并判定冲突 | `--pairs-only` 可只看对 |
+
 实验隔离有两档，由 `--isolation auto|wsl|local` 选择：
 
 - `wsl`（真隔离，默认优先）：WSL root 下的 mount/net/pid 命名空间；项目整份复制后只读挂载，`/mnt` 遮蔽，网络只剩 `lo`，并加 `ulimit` 与 `timeout`。
@@ -330,15 +340,26 @@ app/semanticscholar.py  Semantic Scholar 适配器（可降级）
 app/github.py     GitHub 代码/仓库与公告适配器
 app/nvd.py        NVD CVE 2.0 适配器（生产漏洞证据）
 app/candidates.py 阶段二候选构建
-app/recombine.py  G1 facet 重组草案（复用阶段二 facet，不调用模型）
 app/neighbors.py  多源最近邻与去重
 app/diff.py       差异表与撞题风险
 app/adversarial.py 独立红队反证
 app/ccf.py        provisional CCF 适配评估
 app/experiment_design.py 最小实验设计
 app/runner.py     实验执行器（真隔离优先，fail-closed 降级）
-app/isolation.py  隔离适配层（WSL 命名空间 / 本机受限进程 + 证据哈希）
 app/stage2.py     阶段二编排
+app/bridge.py     bridge 模式任务/结果接口（不调用模型）
+app/bridge_store.py  任务、租约、结果与事件落盘（CLI/MCP 共用）
+app/isolation.py  隔离适配层（WSL 命名空间 / 本机受限进程 + 证据哈希）
+app/graph.py      P7 证据图谱（节点/边/R1–R4/二部图）
+app/fulltext.py   全文级贡献比较
+app/finding_notes.py  finding 备注与结构化比较单元
+app/gap_write.py  gap 写入与证据 id 校验
+app/conflict.py   P6 claim 冲突判定
+app/recombine.py  G1 facet 重组草案（复用阶段二 facet，不调用模型）
+app/metrics_v1.py 确定性/统计指标与差异检验
+app/prereg.py     实验预登记与哈希守卫
+app/protocol.py   检索协议与筛查计数
+app/coverage_matrix.py  覆盖矩阵
 app/handoff.py    论文写作交接包（证据 + 决策 + 哈希）
 app/outline.py    论文大纲生成（不调用 LLM）
 web/         零构建静态工作台
@@ -371,7 +392,16 @@ stage2.py    阶段二 CLI
 .\.venv\Scripts\python tests\acceptance_m5.py
 ```
 
-当前读数：单元测试 **301 全绿**（另 1 个真实 WSL 隔离用例默认跳过，设 `RESEARCH_TEST_WSL=1` 才跑）；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**。
+当前读数：单元测试 **362 OK（skipped=1）**（真实 WSL 隔离用例默认跳过，设 `RESEARCH_TEST_WSL=1` 才跑）；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**，全 0 fail。
+
+## 当前状态（2026-12-05）
+
+- 基线提交 `8862891`；本段更新随后提交，最新以 `git log -1` 为准。
+- 测试：**362 OK（skipped=1）**；验收 **14/15/13/8**，0 fail；`run.py --check` EXIT=0。
+- A6 宿主通道：第三次重载后真实宿主 **6 跳闭环**，`D-A6-02` closed；stdout（U+2217/GBK）与 stdin（中文参数/surrogateescape）两半均已修。
+- 发现召回：同一 8 条 known-done 集，在关键词、扩展关键词、结构化锚点、2 跳引文（92 个去重候选）四条路径上 recall 均为 **0/8**；按判据 **<4/8 封盘**——“发现层不足，C1 须人工补检索”，不再追加预算。G4 随之为“未实现 / 已封盘”。
+- 8/8 回指只证明来源已有、可按标识/标题回指，**不计入发现召回**，也不用于“未检出/空白”陈述。
+- 历史口径：`ccfRank=unknown` 是正式口径（未匹配本地 CCF seed），**不代表低于 B**；旧报告只加时间标注，不回改读数。
 
 ## 外部服务与凭据
 
