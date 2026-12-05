@@ -68,7 +68,8 @@ class FulltextDiffTests(unittest.TestCase):
             digest = _fulltext_digests(store, project["id"],
                                        [{"neighborId": "nb-1", "title": "Prior Defense"}], limit=3)
             self.assertIn("nb-1", digest)
-            self.assertIn("过滤器可降低注入成功率", digest["nb-1"])
+            self.assertIn("过滤器可降低注入成功率", digest["nb-1"]["text"])
+            self.assertEqual(digest["nb-1"]["unitCount"], 1)
 
 
 if __name__ == "__main__":

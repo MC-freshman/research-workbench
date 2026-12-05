@@ -9,6 +9,7 @@ from pathlib import Path
 from . import checkpoint
 from . import contribution as contribution_mod
 from . import coverage_matrix
+from . import fulltext as fulltext_mod
 from . import graph as graph_mod
 from . import metrics_v1
 from . import neighbors as neighbor_search
@@ -74,28 +75,12 @@ def _normalize_title(value):
     return re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", str(value or "").lower())
 
 
-def _paper_digest(paper, claims):
-    payload = paper.get("payload") or {}
-    lines = ["标题：%s" % (payload.get("title") or ""),
-             "年份/来源：%s / %s" % (payload.get("year") or "", payload.get("venue") or "")]
-    for kind, label in (("method", "方法主张"), ("result", "结果主张"),
-                        ("limitation", "局限"), ("hypothesis", "假设")):
-        texts = [str((claim.get("payload") or {}).get("text") or "")
-                 for claim in claims if (claim.get("payload") or {}).get("kind") == kind]
-        texts = [text for text in texts if text]
-        if texts:
-            lines.append("%s：%s" % (label, "；".join(texts[:6])))
-    abstract = str(payload.get("abstract") or "")
-    if abstract and len(lines) < 4:
-        lines.append("摘要：%s" % abstract[:400])
-    return "\n".join(lines)[:1200]
-
-
 def _fulltext_digests(store, project_id, neighbors, limit=3):
     """把已解析论文的主张压成全文摘要，最多匹配 limit 条最近邻。"""
     try:
         papers = store.list_entities(project_id, "paper", limit=500)
         claims = store.list_entities(project_id, "claim", limit=500)
+        spans = store.list_entities(project_id, "evidence_span", limit=2000)
     except Exception:  # noqa: BLE001 - 证据库读不到时退回纯摘要比较
         return {}
     by_paper = {}
@@ -122,8 +107,8 @@ def _fulltext_digests(store, project_id, neighbors, limit=3):
                  (title in paper_title or paper_title in title)))
             if not (same_doi or same_url or same_title):
                 continue
-            digest = _paper_digest(paper, by_paper.get(paper["id"]) or [])
-            if digest.strip():
+            digest = fulltext_mod.digest(paper["id"], by_paper.get(paper["id"]) or [], spans)
+            if digest["text"].strip():
                 result[neighbor_id] = digest
             break
     return result

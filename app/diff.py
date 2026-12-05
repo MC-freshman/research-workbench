@@ -14,6 +14,7 @@ SYSTEM = """你是严谨的科研查重审查员。只输出 JSON，不输出解
 4. evidence 用中文写判断依据（标题/摘要中的具体线索）；有 fulltext 时优先引用全文贡献。
 5. overallRisk 与 summary 用中文概括整体撞题情况。
 6. 有 fulltext 的条目按全文贡献比较；没有 fulltext 的只能按摘要比较，不得假装看过全文。
+7. 有 contributionUnits 时逐条比较，并在 evidence 里引用其 section/页码；单元标 degraded 或缺页码时，说明证据不足，不得把它当作定论。
 输出格式：{"rows":[{"neighborId":"nb-01","difference":"...","risk":"medium","evidence":"..."}],
 "overallRisk":"medium","summary":"..."}"""
 
@@ -28,7 +29,14 @@ def build_diff_table(client, candidate, neighbors, fulltext=None, compare_limit=
     digest = []
     for item in neighbors:
         neighbor_id = item.get("neighborId")
-        text = str(fulltext.get(neighbor_id) or "") if neighbor_id in allowed else ""
+        raw = fulltext.get(neighbor_id) if neighbor_id in allowed else None
+        if isinstance(raw, dict):
+            text = str(raw.get("text") or "")
+            units = list(raw.get("units") or [])[:8]
+            degraded = bool(raw.get("degraded"))
+        else:
+            text = str(raw or "")
+            units, degraded = [], False
         digest.append({
             "neighborId": neighbor_id,
             "title": item.get("title"),
@@ -38,6 +46,8 @@ def build_diff_table(client, candidate, neighbors, fulltext=None, compare_limit=
             "abstract": (item.get("abstract") or "")[:400],
             "compareLevel": "fulltext" if text else "abstract-only",
             "fulltext": text[:1200],
+            "contributionUnits": units,
+            "fulltextDegraded": degraded,
         })
     user = json.dumps({
         "candidate": {
@@ -65,6 +75,9 @@ def build_diff_table(client, candidate, neighbors, fulltext=None, compare_limit=
             # 只有标题/摘要可比较时，“仅主题相关”不足以判为低风险
             risk = "medium"
             raised += 1
+        fulltext_value = fulltext.get(neighbor.get("neighborId"))
+        fulltext_degraded = (bool(fulltext_value.get("degraded"))
+                             if isinstance(fulltext_value, dict) else False)
         rows.append({
             "neighborId": neighbor_id,
             "title": neighbor.get("title"),
@@ -75,6 +88,7 @@ def build_diff_table(client, candidate, neighbors, fulltext=None, compare_limit=
             "compareLevel": compare_level,
             "difference": str(raw.get("difference") or "未评估")[:400],
             "evidence": str(raw.get("evidence") or "模型未给出依据")[:500],
+            "fulltextDegraded": bool(fulltext_degraded and compare_level == "fulltext"),
         })
     overall = str((payload or {}).get("overallRisk") or "medium")[:20]
     if overall not in RISKS:
