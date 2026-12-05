@@ -377,6 +377,8 @@ class M4ApiTests(unittest.TestCase):
         self.assertIn("## 2 相关工作", text)
         self.assertIn("## 证据映射", text)
         self.assertIn("existing defenses lack provenance", text)
+        self.assertIn("CCF unknown（未匹配本地 CCF seed）", text)
+        self.assertIn("本地 CCF seed 目录未包含该 venue", text)
         self.assertEqual(len(payload["outlineSha256"]), 64)
         status, audit = self.request("GET", "/api/projects/%s/audit" % project_id)
         self.assertIn("outline.generate", [row["action"] for row in audit["audit"]])

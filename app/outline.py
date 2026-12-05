@@ -31,6 +31,16 @@ def _canonical(payload):
     return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+_CCF_LABELS = {"unknown": "unknown（未匹配本地 CCF seed）"}
+
+
+def _ccf_label(paper):
+    rank = paper.get("ccfRank")
+    if not rank:
+        return None
+    return _CCF_LABELS.get(rank, str(rank))
+
+
 def _paper_label(paper):
     bits = [paper.get("title") or paper.get("id")]
     venue = paper.get("venue")
@@ -39,6 +49,9 @@ def _paper_label(paper):
         bits.append(venue)
     if year:
         bits.append(str(year))
+    ccf = _ccf_label(paper)
+    if ccf:
+        bits.append("CCF %s" % ccf)
     return " · ".join(bits)
 
 
@@ -51,6 +64,15 @@ def build_outline(store, project_id, decision_id=None):
     decision = bundle["decision"]
     papers = bundle["evidence"].get("papers") or []
     claims = bundle["evidence"].get("claims") or []
+    caveats = list(bundle.get("caveats") or [])
+    unknown_ccf = [paper for paper in papers
+                   if (paper.get("ccfRank") or "unknown") == "unknown"]
+    if unknown_ccf:
+        venues = sorted({str(paper.get("venue") or "未登记") for paper in unknown_ccf})
+        caveats.append(
+            "%d 篇文献的 CCF 等级为 unknown（venue：%s）：本地 CCF seed 目录未包含该 venue，"
+            "不代表低于 B，也不得据此推断等级或臆造分级。" % (
+                len(unknown_ccf), "、".join(venues)))
 
     raw_title = candidate.get("problemStatement") or bundle["project"].get("name") or "未命名研究"
     title = raw_title[:100] + ("…" if len(raw_title) > 100 else "")
@@ -124,7 +146,7 @@ def build_outline(store, project_id, decision_id=None):
         {
             "id": "limitations",
             "title": "6 限制",
-            "points": list(bundle.get("caveats") or []) or ["未登记限制。"],
+            "points": list(caveats) or ["未登记限制。"],
         },
         {
             "id": "conclusion",
@@ -161,7 +183,7 @@ def build_outline(store, project_id, decision_id=None):
         "sections": sections,
         "evidenceMap": evidence_map,
         "counts": {"papers": len(papers), "claims": len(claims), "spans": len(evidence_map)},
-        "caveats": list(bundle.get("caveats") or []),
+        "caveats": list(caveats),
         "sourceBundleSha256": bundle.get("bundleSha256"),
     }
     outline["outlineSha256"] = hashlib.sha256(
