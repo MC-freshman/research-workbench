@@ -6,6 +6,7 @@ INSUFFICIENT_COVERAGE——不得用占位查询伪造检索边界；任何情�
 from __future__ import annotations
 
 from . import gap_gate
+from .protocol import protocol_sha256, screening_sha256
 
 INSUFFICIENT = "INSUFFICIENT_COVERAGE"
 
@@ -39,6 +40,23 @@ def _resolve_evidence(store, project_id, span_ids):
     return sorted(claim_ids), sorted(work_ids)
 
 
+def _outside_window(year, window):
+    try:
+        value = int(year)
+        lower = int(str(window.get("from"))[:4])
+    except (TypeError, ValueError):
+        return True
+    if value < lower:
+        return True
+    upper = window.get("to")
+    if upper:
+        try:
+            return value > int(str(upper)[:4])
+        except (TypeError, ValueError):
+            return True
+    return False
+
+
 def _boundary(protocol):
     """只从真实协议构造 searchBoundary；构造不出就返回 None，不造占位值。"""
     if not protocol:
@@ -56,7 +74,8 @@ def _boundary(protocol):
 
 
 def build_gap_payload(finding, evidence_claim_ids=None,
-                      representative_work_ids=None, protocol=None):
+                      representative_work_ids=None, protocol=None,
+                      screening_log=None, matrix=None, dimension=None):
     """构造 candidate 状态的 gap payload；返回 (payload, has_boundary)。"""
     degraded = bool(finding.get("degraded"))
     notes = "来源：图谱 finding %s/%s；edgeIds=%s；spanIds=%s" % (
@@ -77,16 +96,47 @@ def build_gap_payload(finding, evidence_claim_ids=None,
     }
     boundary = _boundary(protocol)
     if boundary:
+        if matrix is not None and protocol is not None:
+            rows = {row.get("workId"): row for row in matrix.get("rows") or []}
+            window = ((protocol.get("scope") or {}).get("timeWindow") or {})
+            justified = []
+            for work_id in payload["representativeWorkIds"]:
+                row = rows.get(work_id)
+                year = row.get("year") if row else None
+                if row is None or year is None or _outside_window(year, window):
+                    justified.append(work_id)
+            if justified:
+                boundary["justifiedOutOfWindowIds"] = justified
         payload["searchBoundary"] = boundary
+        if protocol.get("protocolId"):
+            payload["protocolId"] = protocol["protocolId"]
+            payload["protocolSha256"] = protocol_sha256(protocol)
+        if screening_log and screening_log.get("protocolId"):
+            payload["screeningLogId"] = screening_log["protocolId"]
+            payload["screeningLogSha256"] = screening_sha256(screening_log)
+        if dimension:
+            payload["dimension"] = dimension
+        summary = ((matrix or {}).get("summary") or {}).get(dimension or "")
+        if isinstance(summary, dict) and summary.get("uncovered") is True:
+            payload["counterexampleSearch"] = {
+                "executed": True,
+                "queryIds": [row.get("id") for row in protocol.get("queries") or []
+                             if row.get("dimension") == dimension],
+                "sourcesOk": [row.get("id") for row in protocol.get("sources") or []
+                              if row.get("status") == "ok"],
+                "foundCount": 0,
+            }
     return payload, boundary is not None
 
 
 def create_gap_from_finding(store, project_id, finding, protocol=None,
-                            screening_log=None, matrix=None, claim_ids=None):
+                            screening_log=None, matrix=None, claim_ids=None,
+                            dimension=None):
     """图谱 finding → candidate gap；缺真实边界时不落库，只返回提案。"""
     evidence, works = _resolve_evidence(store, project_id, finding.get("spanIds") or [])
     payload, has_boundary = build_gap_payload(
-        finding, evidence, works, protocol=protocol)
+        finding, evidence, works, protocol=protocol, screening_log=screening_log,
+        matrix=matrix, dimension=dimension)
     report = gap_gate.gate_report(payload, protocol, screening_log, matrix, claim_ids)
     gate = {key: report[key]["passed"] for key in gap_gate.GATE_KEYS}
     gate["checkedAt"] = gap_gate.utc_now()

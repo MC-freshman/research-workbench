@@ -1,0 +1,235 @@
+{
+ "mode": "run",
+ "stage1": {
+  "runId": "s1-745c38df",
+  "papers": 1,
+  "claims": 5,
+  "gaps": 4,
+  "warnings": [],
+  "usage": {
+   "prompt_tokens": 2448,
+   "completion_tokens": 1080,
+   "total_tokens": 3528
+  }
+ },
+ "c1": {
+  "protocolId": "sp-20261205031027",
+  "sources": [
+   {
+    "id": "openalex",
+    "status": "ok",
+    "retrieved": 40
+   },
+   {
+    "id": "semantic-scholar",
+    "status": "unavailable",
+    "retrieved": 0
+   },
+   {
+    "id": "arxiv",
+    "status": "ok",
+    "retrieved": 40
+   },
+   {
+    "id": "crossref",
+    "status": "skipped",
+    "retrieved": 0
+   },
+   {
+    "id": "dblp",
+    "status": "skipped",
+    "retrieved": 0
+   },
+   {
+    "id": "openreview",
+    "status": "skipped",
+    "retrieved": 0
+   },
+   {
+    "id": "nvd",
+    "status": "ok",
+    "retrieved": 0
+   },
+   {
+    "id": "osv",
+    "status": "skipped",
+    "retrieved": 0
+   },
+   {
+    "id": "github-advisories",
+    "status": "skipped",
+    "retrieved": 0
+   },
+   {
+    "id": "local-pdf",
+    "status": "skipped",
+    "retrieved": 0
+   },
+   {
+    "id": "production-logs",
+    "status": "skipped",
+    "retrieved": 0
+   },
+   {
+    "id": "github-code",
+    "status": "ok",
+    "retrieved": 12
+   },
+   {
+    "id": "github-repo",
+    "status": "ok",
+    "retrieved": 12
+   }
+  ],
+  "matrixRows": 1,
+  "matrixSummary": {
+   "robustness": {
+    "verdict": "untested",
+    "support": 0,
+    "oppose": 0,
+    "untested": 1,
+    "notApplicable": 0,
+    "independentSources": {
+     "support": 0,
+     "oppose": 0
+    },
+    "uncovered": false
+   },
+   "threat-coverage": {
+    "verdict": "untested",
+    "support": 0,
+    "oppose": 0,
+    "untested": 1,
+    "notApplicable": 0,
+    "independentSources": {
+     "support": 0,
+     "oppose": 0
+    },
+    "uncovered": false
+   },
+   "evaluation-comparability": {
+    "verdict": "untested",
+    "support": 0,
+    "oppose": 0,
+    "untested": 1,
+    "notApplicable": 0,
+    "independentSources": {
+     "support": 0,
+     "oppose": 0
+    },
+    "uncovered": false
+   },
+   "deployment-cost": {
+    "verdict": "untested",
+    "support": 0,
+    "oppose": 0,
+    "untested": 1,
+    "notApplicable": 0,
+    "independentSources": {
+     "support": 0,
+     "oppose": 0
+    },
+    "uncovered": false
+   }
+  },
+  "gateRows": [
+   {
+    "gapId": "gap-f7c34c3e",
+    "gated": false,
+    "status": "candidate",
+    "dimension": null,
+    "reason": "gap 未声明领域评价维度，未进入 G0–G5"
+   },
+   {
+    "gapId": "gap-7509ffe7",
+    "gated": false,
+    "status": "candidate",
+    "dimension": null,
+    "reason": "gap 未声明领域评价维度，未进入 G0–G5"
+   },
+   {
+    "gapId": "gap-63d758d6",
+    "gated": false,
+    "status": "candidate",
+    "dimension": null,
+    "reason": "gap 未声明领域评价维度，未进入 G0–G5"
+   },
+   {
+    "gapId": "gap-02090619",
+    "gated": false,
+    "status": "candidate",
+    "dimension": null,
+    "reason": "gap 未声明领域评价维度，未进入 G0–G5"
+   }
+  ]
+ },
+ "graphGapWrite": {
+  "finding": {
+   "rule": "R2",
+   "regionType": "uncovered",
+   "spanIds": [
+    "spn-ac8efcfd"
+   ],
+   "degraded": false
+  },
+  "dimension": "robustness",
+  "status": "candidate",
+  "coverageStatus": "GATE_FAILED",
+  "persisted": true,
+  "gate": {
+   "g0": true,
+   "g1": true,
+   "g2": false,
+   "g3": false,
+   "g4": true,
+   "g5": true,
+   "checkedAt": "2026-12-05T03:10:36Z"
+  },
+  "failed": {
+   "g2": "该维度未达到 ≥2 个可用库 0 篇或 ≥2 个独立来源一致结论",
+   "g3": "缺少 counterexampleSearch 记录"
+  },
+  "searchBoundaryKeys": [
+   "accessedAt",
+   "databases",
+   "queries"
+  ],
+  "protocolId": "sp-20261205031027",
+  "counterexampleSearch": false
+ },
+ "sections": {
+  "c1": true,
+  "p7": true,
+  "headers": [
+   "## 检索边界",
+   "## 论文",
+   "## 抽取质量",
+   "## 共享局限（规则聚合）",
+   "## 覆盖矩阵（术语提及级）",
+   "## C1 空白证据（检索协议 / 筛查 / 覆盖矩阵 / G0–G5）",
+   "## 空白候选",
+   "## 限制与未做",
+   "## P7 证据图谱（结构性空白，规则式）"
+  ],
+  "duplicateHeaders": []
+ },
+ "backup": "C:\\Users\\wk\\AppData\\Local\\Temp\\b99-backup-stage1-20261205-110934",
+ "totalHttp": 10,
+ "httpCounts": {
+  "export.arxiv.org": 2,
+  "arxiv.org": 1,
+  "open.bigmodel.cn": 2,
+  "api.openalex.org": 1,
+  "api.github.com": 2,
+  "api.semanticscholar.org": 1,
+  "services.nvd.nist.gov": 1
+ },
+ "b99Before": {
+  "entries": 40,
+  "bytes": 14658465
+ },
+ "b99After": {
+  "entries": 40,
+  "bytes": 14658465
+ }
+}

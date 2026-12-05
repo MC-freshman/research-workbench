@@ -125,6 +125,48 @@ class GapWriteTests(unittest.TestCase):
             self.assertNotEqual(result["payload"]["status"], "approved")
             self.assertEqual(len(store.list_entities(pid, "gap", 10)), 1)
 
+    def test_real_protocol_fields_are_carried_into_payload(self):
+        protocol = {"protocolId": "sp-x-01", "createdAt": "2026-12-05T00:00:00Z",
+                    "queries": [{"id": "q1", "text": "q", "dimension": "robustness"}],
+                    "sources": [{"id": "openalex", "status": "ok"}],
+                    "scope": {"timeWindow": {"from": "2020-01-01", "rule": "x"}}}
+        screening = {"protocolId": "sp-x-01"}
+        matrix = {"rows": [{"workId": "pap-1", "year": 2019}],
+                  "summary": {"robustness": {"uncovered": True}}}
+        with mock.patch.object(gap_write, "protocol_sha256", return_value="a" * 64), \
+                mock.patch.object(gap_write, "screening_sha256", return_value="b" * 64):
+            payload, has_boundary = gap_write.build_gap_payload(
+                self._finding(), ["clm-a"], ["pap-1"], protocol=protocol,
+                screening_log=screening, matrix=matrix, dimension="robustness")
+        self.assertTrue(has_boundary)
+        self.assertEqual(payload["protocolId"], "sp-x-01")
+        self.assertEqual(payload["protocolSha256"], "a" * 64)
+        self.assertEqual(payload["screeningLogId"], "sp-x-01")
+        self.assertEqual(payload["screeningLogSha256"], "b" * 64)
+        self.assertEqual(payload["dimension"], "robustness")
+        self.assertTrue(payload["counterexampleSearch"]["executed"])
+        self.assertEqual(payload["counterexampleSearch"]["queryIds"], ["q1"])
+        self.assertEqual(payload["searchBoundary"]["justifiedOutOfWindowIds"], ["pap-1"])
+
+    def test_coverage_gate_failure_keeps_candidate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store, pid = self._store(tmp)
+            protocol = {"protocolId": "sp-x-01",
+                        "createdAt": "2026-12-05T00:00:00Z",
+                        "queries": [{"id": "q1", "text": "q", "dimension": "robustness"}],
+                        "sources": [{"id": "openalex", "status": "ok"}]}
+            failed = {key: {"passed": key not in ("g2", "g3"), "reason": ""}
+                      for key in gap_gate.GATE_KEYS}
+            with mock.patch.object(gap_write.gap_gate, "gate_report",
+                                   return_value=failed):
+                result = gap_write.create_gap_from_finding(
+                    store, pid, self._finding(), protocol=protocol,
+                    dimension="robustness")
+            self.assertEqual(result["status"], "candidate")
+            self.assertEqual(result["coverageStatus"], "GATE_FAILED")
+            self.assertTrue(result["persisted"])
+            self.assertNotEqual(result["payload"]["status"], "approved")
+
     def test_span_ids_resolve_to_claims_and_works(self):
         with tempfile.TemporaryDirectory() as tmp:
             store, pid = self._store(tmp)
