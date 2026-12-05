@@ -94,6 +94,33 @@ TOOLS = [
 ]
 
 
+def _force_utf8(stream):
+    """Host pipes may default to GBK/cp936; MCP stdio is UTF-8 regardless."""
+    try:
+        stream.reconfigure(encoding="utf-8")
+    except (AttributeError, ValueError, OSError):
+        pass
+
+
+def _write_response(response):
+    """Write one JSON-RPC line; fall back to ASCII escapes if the pipe is not UTF-8.
+
+    The D-A6-02 crash happened after the lease was persisted: the response body
+    contained U+2217 and `ensure_ascii=False` met a cp936 stdout.  Forcing UTF-8
+    fixes the normal path; the escape fallback covers a stream that cannot be
+    reconfigured.
+    """
+    line = json.dumps(response, ensure_ascii=False)
+    encoding = getattr(sys.stdout, "encoding", None)
+    if encoding:
+        try:
+            line.encode(encoding, errors="strict")
+        except (UnicodeEncodeError, LookupError):
+            line = json.dumps(response, ensure_ascii=True)
+    sys.stdout.write(line + "\n")
+    sys.stdout.flush()
+
+
 class McpServer:
     def __init__(self, data_dir, project_id, run_id, lease_seconds=600,
                  ttl_seconds=900, max_tasks=64):
@@ -167,6 +194,8 @@ class McpServer:
 
 
 def main(argv=None):
+    _force_utf8(sys.stdout)
+    _force_utf8(sys.stderr)
     parser = argparse.ArgumentParser(description="Research Workbench MCP bridge")
     parser.add_argument("--data-dir", default=str(Path.cwd() / "projects"))
     parser.add_argument("--project", required=True)
@@ -190,8 +219,7 @@ def main(argv=None):
         else:
             response = server.handle(request)
         if response is not None:
-            sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
-            sys.stdout.flush()
+            _write_response(response)
     return 0
 
 
