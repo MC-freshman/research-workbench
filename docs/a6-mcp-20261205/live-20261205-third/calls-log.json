@@ -13,13 +13,16 @@
       {
         "pid": 26188,
         "python": "E:\\ai\\ai软件开发\\科研研究系统\\.venv\\Scripts\\python.exe",
-        "command": "mcp_server.py --data-dir ...\\projects --project prj-b99cd428 --run-id trae-s1 --max-tasks 64"
+        "role": "venv 启动器（py.exe）",
+        "command": "mcp_server.py --data-dir ...\\projects --project prj-b99cd428 --run-id trae-s1 --max-tasks 64",
+        "note": "不跑服务逻辑；派生出 PID 21420，二者为同一实例"
       },
       {
         "pid": 21420,
         "python": "D:\\Various_programming_languages\\PPython\\python.exe",
+        "role": "PPython 实际解释器",
         "command": "mcp_server.py --data-dir ...\\projects --project prj-b99cd428 --run-id trae-s1 --max-tasks 64",
-        "note": "同 run 的第二个留存实例；本轮 6 次调用全部由宿主路由到在线实例，无并发冲突读数"
+        "note": "由 PID 26188 派生；与 26188 为同一实例，本轮 6 次调用全部由宿主路由到该实例，无并发冲突读数"
       }
     ]
   },
