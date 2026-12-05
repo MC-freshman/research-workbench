@@ -1,0 +1,36 @@
+{
+ "schema": "ai-software-source/v1",
+ "authorSession": "trae session",
+ "derivedFrom": "research-workbench-mcp 1.0.1",
+ "supersedes": null,
+ "releaseScope": "Declaration-only MCP recipe, now with a frozen capability snapshot from a real initialize + tools/list probe and a full four-tool cycle.",
+ "changes": [
+  "capabilities.snapshot: frozen=true, all four tools observed, live inputSchema hashes recorded",
+  "liveProbe: initialize serverInfo/protocolVersion, tools/list names+sha256, endpoint and bridge store hashes",
+  "observation: next/validate/submit/replay/status executed in one real bridge run (2 tasks)",
+  "manifest/recipe: version 1.0.2; verify.versionCall stays null because platform install is still open",
+  "no tool name or input/output schema semantics changed"
+ ],
+ "unchanged": [
+  "no body bytes, credentials or runtime artifacts in the shared repository",
+  "no absolute path in the shared recipe",
+  "no contracts or pre-registration schema is touched",
+  "1.0.0 and 1.0.1 bytes are untouched"
+ ],
+ "openDeferred": [
+  "Platform install of mcp_server.py and app/ package into runtime/software",
+  "Recipe verify.versionCall for the gateway live probe",
+  "Platform adoption is a per-platform decision (BP-2)"
+ ],
+ "releaseStatus": "published",
+ "publishedAt": "2026-12-05",
+ "publishedBy": null,
+ "pointerPolicy": "current.json points to 1.0.2 after a real initialize + tools/list probe and a full four-tool cycle; platform install remains a separate gap.",
+ "version": "1.0.2",
+ "releaseEvidence": {
+  "sealRecheck": "SHA256SUMS generated from release files and recomputed",
+  "snapshotFrozen": true,
+  "liveProbe": "initialize + tools/list over mcp-stdio; 4 tools; inputSchema hashes recorded; next/validate/submit/replay/status cycle passed",
+  "verifiedBy": "A6 live bridge run (extract_claims + synthesize_gaps)"
+ }
+}

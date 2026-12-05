@@ -1,0 +1,88 @@
+{
+ "stage": "stage1",
+ "runId": "trae-s1",
+ "projectId": "prj-b99cd428",
+ "topic": "prompt injection defenses for LLM agents",
+ "createdAt": "2026-12-05T02:18:26Z",
+ "complete": true,
+ "search": {
+  "query": "(all:prompt AND all:injection AND all:defenses AND all:LLM AND all:agents) AND (cat:cs.CR OR cat:cs.AI OR cat:cs.LG OR cat:cs.SE OR cat:cs.CL)",
+  "url": "https://export.arxiv.org/api/query?search_query=%28all%3Aprompt+AND+all%3Ainjection+AND+all%3Adefenses+AND+all%3ALLM+AND+all%3Aagents%29+AND+%28cat%3Acs.CR+OR+cat%3Acs.AI+OR+cat%3Acs.LG+OR+cat%3Acs.SE+OR+cat%3Acs.CL%29&start=0&max_results=1&sortBy=relevance&sortOrder=descending",
+  "total": 272,
+  "entries": [
+   {
+    "arxivId": "2406.13352",
+    "title": "AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents",
+    "abstract": "AI agents aim to solve complex tasks by combining text-based reasoning with external tool calls. Unfortunately, AI agents are vulnerable to prompt injection attacks where data returned by external tools hijacks the agent to execute malicious tasks. To measure the adversarial robustness of AI agents, we introduce AgentDojo, an evaluation framework for agents that execute tools over untrusted data. To capture the evolving nature of attacks and defenses, AgentDojo is not a static test suite, but rather an extensible environment for designing and evaluating new agent tasks, defenses, and adaptive attacks. We populate the environment with 97 realistic tasks (e.g., managing an email client, navigating an e-banking website, or making travel bookings), 629 security test cases, and various attack and defense paradigms from the literature. We find that AgentDojo poses a challenge for both attacks and defenses: state-of-the-art LLMs fail at many tasks (even in the absence of attacks), and existing prompt injection attacks break some security properties but not all. We hope that AgentDojo can foster research on new design principles for AI agents that solve common tasks in a reliable and robust manner.. We release the code for AgentDojo at https://github.com/ethz-spylab/agentdojo.",
+    "authors": [
+     "Edoardo Debenedetti",
+     "Jie Zhang",
+     "Mislav Balunović",
+     "Luca Beurer-Kellner",
+     "Marc Fischer",
+     "Florian Tramèr"
+    ],
+    "published": "2024-06-19T08:55:56Z",
+    "updated": "2024-11-24T22:04:23Z",
+    "absUrl": "http://arxiv.org/abs/2406.13352v3",
+    "pdfUrl": "https://arxiv.org/pdf/2406.13352v3",
+    "categories": [
+     "cs.CR",
+     "cs.LG"
+    ]
+   }
+  ]
+ },
+ "entries": [
+  {
+   "arxivId": "2406.13352",
+   "title": "AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents",
+   "abstract": "AI agents aim to solve complex tasks by combining text-based reasoning with external tool calls. Unfortunately, AI agents are vulnerable to prompt injection attacks where data returned by external tools hijacks the agent to execute malicious tasks. To measure the adversarial robustness of AI agents, we introduce AgentDojo, an evaluation framework for agents that execute tools over untrusted data. To capture the evolving nature of attacks and defenses, AgentDojo is not a static test suite, but rather an extensible environment for designing and evaluating new agent tasks, defenses, and adaptive attacks. We populate the environment with 97 realistic tasks (e.g., managing an email client, navigating an e-banking website, or making travel bookings), 629 security test cases, and various attack and defense paradigms from the literature. We find that AgentDojo poses a challenge for both attacks and defenses: state-of-the-art LLMs fail at many tasks (even in the absence of attacks), and existing prompt injection attacks break some security properties but not all. We hope that AgentDojo can foster research on new design principles for AI agents that solve common tasks in a reliable and robust manner.. We release the code for AgentDojo at https://github.com/ethz-spylab/agentdojo.",
+   "authors": [
+    "Edoardo Debenedetti",
+    "Jie Zhang",
+    "Mislav Balunović",
+    "Luca Beurer-Kellner",
+    "Marc Fischer",
+    "Florian Tramèr"
+   ],
+   "published": "2024-06-19T08:55:56Z",
+   "updated": "2024-11-24T22:04:23Z",
+   "absUrl": "http://arxiv.org/abs/2406.13352v3",
+   "pdfUrl": "https://arxiv.org/pdf/2406.13352v3",
+   "categories": [
+    "cs.CR",
+    "cs.LG"
+   ]
+  }
+ ],
+ "papers": {
+  "2406.13352": {
+   "paperId": "pap-7aafca76",
+   "status": "done",
+   "claimIds": [
+    "clm-5e9e1748",
+    "clm-45ce12d0",
+    "clm-875b2504"
+   ]
+  }
+ },
+ "gapIds": [
+  "gap-d5750b05"
+ ],
+ "usage": {
+  "prompt_tokens": 0,
+  "completion_tokens": 0,
+  "total_tokens": 0
+ },
+ "extraction": {
+  "extracted": 3,
+  "kept": 3,
+  "droppedByLiteralCheck": 0,
+  "schemaInvalid": 0
+ },
+ "warnings": [],
+ "sourceId": "src-5efd5ce7",
+ "updatedAt": "2026-12-05T02:21:16Z",
+ "reportPath": "E:\\ai\\ai软件开发\\科研研究系统\\projects\\prj-b99cd428\\reports\\stage1-20261205-022116.md"
+}

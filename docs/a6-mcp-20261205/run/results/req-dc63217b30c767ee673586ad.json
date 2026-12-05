@@ -1,0 +1,35 @@
+{
+ "schema": "research-bridge-result/v1",
+ "taskId": "req-dc63217b30c767ee673586ad",
+ "status": "accepted",
+ "resultSha256": "c1071a1166ba0e1cf18c375814e5fe4e6612a0161bbaf6e2d5f0a1ea4df87ef2",
+ "submittedAt": "2026-12-05T02:20:25Z",
+ "payload": {
+  "gaps": [
+   {
+    "statement": "现有工作提出了 AgentDojo 类评测环境，但缺少跨攻击入口（工具调用、检索、记忆、多智能体）的防御覆盖对照与统一指标，难以比较不同防御的真实鲁棒性。",
+    "regionType": "measurement-gap",
+    "dimension": "evaluation-comparability",
+    "evidenceClaimIds": [
+     "clm-5e9e1748",
+     "clm-45ce12d0",
+     "clm-875b2504"
+    ],
+    "confidence": 0.45,
+    "scores": {
+     "novelty": 0.55,
+     "feasibility": 0.7,
+     "impact": 0.65,
+     "evidenceStrength": 0.35
+    },
+    "rationale": "当前仅有 1 篇论文的 3 条主张，覆盖统计中 20 个术语均为 uncovered；证据强度有限，因此 confidence 不超过 0.5，且不使用 uncovered 作为 regionType。"
+   }
+  ]
+ },
+ "usage": {},
+ "agentMeta": {
+  "agentId": "trae-host-agent",
+  "modelLabel": "DeepSeek-V4.1-Flash",
+  "clientVersion": "a6-stdio"
+ }
+}

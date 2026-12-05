@@ -1,0 +1,38 @@
+{
+ "schema": "research-bridge-result/v1",
+ "taskId": "req-87bf04daa41220d537cc67af",
+ "status": "accepted",
+ "resultSha256": "8d5d655f81ab81aae348e4aea64b40bff083d931ef50a65d884ff3473f712245",
+ "submittedAt": "2026-12-05T02:19:44Z",
+ "payload": {
+  "claims": [
+   {
+    "kind": "problem",
+    "text": "LLM 智能体易受提示注入：外部工具返回的数据可劫持智能体执行恶意任务。",
+    "quote": "AI agents are vulnerable to prompt injection attacks where data returned by external tools hijacks the agent to execute malicious tasks.",
+    "page": 1,
+    "confidence": 0.9
+   },
+   {
+    "kind": "method",
+    "text": "提出 AgentDojo 评估框架，用于在不可信数据上衡量智能体的抗提示注入鲁棒性。",
+    "quote": "we introduce AgentDojo, an evaluation framework for agents that execute tools over untrusted data.",
+    "page": 1,
+    "confidence": 0.85
+   },
+   {
+    "kind": "result",
+    "text": "现有提示注入攻击会破坏部分安全属性，但并非全部。",
+    "quote": "existing prompt injection attacks break some security properties but not all.",
+    "page": 1,
+    "confidence": 0.8
+   }
+  ]
+ },
+ "usage": {},
+ "agentMeta": {
+  "agentId": "trae-host-agent",
+  "modelLabel": "DeepSeek-V4.1-Flash",
+  "clientVersion": "a6-stdio"
+ }
+}

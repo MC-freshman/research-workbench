@@ -1,0 +1,6 @@
+{"at": "2026-12-05T02:18:36Z", "taskId": "req-87bf04daa41220d537cc67af", "event": "queued"}
+{"at": "2026-12-05T02:19:44Z", "taskId": "req-87bf04daa41220d537cc67af", "event": "leased", "detail": "lease-5347bc6851b1"}
+{"at": "2026-12-05T02:19:44Z", "taskId": "req-87bf04daa41220d537cc67af", "event": "accepted", "detail": "8d5d655f81ab81aa"}
+{"at": "2026-12-05T02:19:58Z", "taskId": "req-dc63217b30c767ee673586ad", "event": "queued"}
+{"at": "2026-12-05T02:20:25Z", "taskId": "req-dc63217b30c767ee673586ad", "event": "leased", "detail": "lease-97cd04232875"}
+{"at": "2026-12-05T02:20:25Z", "taskId": "req-dc63217b30c767ee673586ad", "event": "accepted", "detail": "c1071a1166ba0e1c"}

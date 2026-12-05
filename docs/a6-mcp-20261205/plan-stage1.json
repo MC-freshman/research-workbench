@@ -1,0 +1,59 @@
+{
+ "stage": "stage1",
+ "projectId": "prj-b99cd428",
+ "createdAt": "2026-12-05T02:20:34Z",
+ "inputs": {
+  "topic": "prompt injection defenses for LLM agents",
+  "query": "(all:prompt AND all:injection AND all:defenses AND all:LLM AND all:agents) AND (cat:cs.CR OR cat:cs.AI OR cat:cs.LG OR cat:cs.SE OR cat:cs.CL)",
+  "maxPapers": 1,
+  "pages": 1,
+  "maxChunks": 1,
+  "useLlm": true
+ },
+ "sources": [
+  "arxiv"
+ ],
+ "steps": [
+  {
+   "name": "arXiv 检索",
+   "source": "arxiv",
+   "detail": "(all:prompt AND all:injection AND all:defenses AND all:LLM AND all:agents) AND (cat:cs.CR OR cat:cs.AI OR cat:cs.LG OR cat:cs.SE OR cat:cs.CL)",
+   "estimatedCalls": 0,
+   "network": true
+  },
+  {
+   "name": "PDF 下载与解析",
+   "source": "arxiv",
+   "detail": "每篇最多 1 页；已缓存的 PDF 跳过下载",
+   "estimatedCalls": 0,
+   "network": true
+  },
+  {
+   "name": "主张抽取与逐字回核",
+   "source": null,
+   "detail": "每篇最多 1 块；回核失败即丢弃",
+   "estimatedCalls": 1,
+   "network": false
+  },
+  {
+   "name": "空白归纳",
+   "source": null,
+   "detail": "对已回核主张做覆盖与空白归纳",
+   "estimatedCalls": 1,
+   "network": false
+  }
+ ],
+ "expectedArtifacts": [
+  "stage1-<ts>.md",
+  "stage1-<ts>.json"
+ ],
+ "riskyActions": [
+  "访问 arXiv（网络）",
+  "下载并解析 PDF",
+  "LLM 抽取主张"
+ ],
+ "estimatedCalls": 2,
+ "notes": [
+  "本计划不创建 paper/claim/gap 实体；--dry-run 只写计划。"
+ ]
+}
