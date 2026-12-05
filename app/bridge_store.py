@@ -46,6 +46,21 @@ def canonical(obj):
     return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+def canonical_bytes(obj):
+    """UTF-8 bytes of canonical JSON; lone surrogates are escaped, never fatal.
+
+    Dirty stdin decoded with cp936+surrogateescape can carry U+D800..U+DFFF into
+    a result object.  `backslashreplace` turns them into deterministic ASCII
+    escapes, so length checks and digests still work instead of crashing (D-A6-02).
+    """
+    return canonical(obj).encode("utf-8", "backslashreplace")
+
+
+def safe_json_text(obj, **kwargs):
+    text = json.dumps(obj, ensure_ascii=False, **kwargs)
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 def request_key(project_id, run_id, call_site, prompt_version, system, user,
                 response_schema=None, model_params=None):
     material = {
@@ -53,7 +68,7 @@ def request_key(project_id, run_id, call_site, prompt_version, system, user,
         "promptVersion": prompt_version, "system": system, "user": user,
         "responseSchema": response_schema or {}, "modelParams": model_params or {},
     }
-    return hashlib.sha256(canonical(material).encode("utf-8")).hexdigest()
+    return hashlib.sha256(canonical_bytes(material)).hexdigest()
 
 
 def task_id_for(*args, **kwargs):
@@ -109,7 +124,7 @@ class BridgeStore:
     def _write_json(self, path, payload):
         path.parent.mkdir(parents=True, exist_ok=True)
         temp = path.with_name(".tmp-" + uuid.uuid4().hex)
-        temp.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n",
+        temp.write_text(safe_json_text(payload, indent=1) + "\n",
                         encoding="utf-8", newline="\n")
         os.replace(temp, path)
 
@@ -124,7 +139,7 @@ class BridgeStore:
         if detail:
             row["detail"] = detail
         with self.events.open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+            handle.write(safe_json_text(row) + "\n")
 
     # --- task lifecycle --------------------------------------------------
     def ensure_task(self, task_id, call_site, prompt_version, system, user,
@@ -235,7 +250,7 @@ class BridgeStore:
         self.get_task(task_id)
         if not isinstance(result, dict):
             raise BridgeError("RESULT_SHAPE", "result must be a JSON object")
-        size = len(canonical(result).encode("utf-8"))
+        size = len(canonical_bytes(result))
         if size > MAX_RESULT_BYTES:
             raise BridgeError("RESULT_TOO_LARGE", "result is %d bytes; limit is %d"
                               % (size, MAX_RESULT_BYTES))
@@ -249,7 +264,7 @@ class BridgeStore:
         if task.get("status") == "failed":
             raise BridgeError("TASK_FAILED", "task has exhausted its attempts")
         validation = self.validate_result(task_id, result)
-        digest = hashlib.sha256(canonical(result).encode("utf-8")).hexdigest()
+        digest = hashlib.sha256(canonical_bytes(result)).hexdigest()
         path = self._result_path(task_id)
         existing = self._read_json(path)
         if existing:

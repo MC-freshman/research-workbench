@@ -94,10 +94,13 @@ TOOLS = [
 ]
 
 
-def _force_utf8(stream):
-    """Host pipes may default to GBK/cp936; MCP stdio is UTF-8 regardless."""
+def _force_utf8(stream, errors=None):
+    """Host pipes may default to GBK/cp936 or surrogateescape; MCP stdio is UTF-8."""
     try:
-        stream.reconfigure(encoding="utf-8")
+        if errors:
+            stream.reconfigure(encoding="utf-8", errors=errors)
+        else:
+            stream.reconfigure(encoding="utf-8")
     except (AttributeError, ValueError, OSError):
         pass
 
@@ -196,6 +199,9 @@ class McpServer:
 def main(argv=None):
     _force_utf8(sys.stdout)
     _force_utf8(sys.stderr)
+    # Requests are UTF-8 too; strict keeps dirty bytes visible instead of
+    # silently turning them into surrogate escapes (D-A6-02 stdin half).
+    _force_utf8(sys.stdin, errors="strict")
     parser = argparse.ArgumentParser(description="Research Workbench MCP bridge")
     parser.add_argument("--data-dir", default=str(Path.cwd() / "projects"))
     parser.add_argument("--project", required=True)
@@ -207,19 +213,25 @@ def main(argv=None):
     server = McpServer(args.data_dir, args.project, args.run_id,
                        lease_seconds=args.lease_seconds, ttl_seconds=args.ttl_seconds,
                        max_tasks=args.max_tasks)
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            request = json.loads(line)
-        except ValueError:
-            response = {"jsonrpc": "2.0", "id": None,
-                        "error": {"code": -32700, "message": "parse error"}}
-        else:
-            response = server.handle(request)
-        if response is not None:
-            _write_response(response)
+    try:
+        for line in sys.stdin:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                request = json.loads(line)
+            except ValueError:
+                response = {"jsonrpc": "2.0", "id": None,
+                            "error": {"code": -32700, "message": "parse error"}}
+            else:
+                response = server.handle(request)
+            if response is not None:
+                _write_response(response)
+    except UnicodeDecodeError as exc:
+        _write_response({"jsonrpc": "2.0", "id": None,
+                         "error": {"code": -32700,
+                                   "message": "stdin is not valid UTF-8: %s" % exc}})
+        return 2
     return 0
 
 
