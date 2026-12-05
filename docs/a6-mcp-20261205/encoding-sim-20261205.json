@@ -1,0 +1,27 @@
+{
+ "schema": "a6-encoding-sim/v1",
+ "date": "2026-12-05",
+ "environment": {
+  "python": "E:\\ai\\ai软件开发\\科研研究系统\\.venv\\Scripts\\python.exe",
+  "PYTHONIOENCODING": "gbk",
+  "PYTHONUTF8": "0",
+  "payloadHasU2217": true,
+  "taskId": "req-cccccccccccccccccccccccc",
+  "tempDataDirFixed": "C:\\Users\\wk\\AppData\\Local\\Temp\\a6-enc-h0zham4d\\projects_fixed",
+  "tempDataDirControl": "C:\\Users\\wk\\AppData\\Local\\Temp\\a6-enc-h0zham4d\\projects_control"
+ },
+ "fixed": {
+  "returncode": 0,
+  "stdoutLines": 2,
+  "stdoutDecodesUtf8": true,
+  "secondResponseHasU2217": true,
+  "stderrTail": "",
+  "status": "PASS"
+ },
+ "prefixControl": {
+  "returncode": 1,
+  "stderrHasUnicodeEncodeError": true,
+  "stderrTail": "File \"mcp_server_prefix.py\", line 193, in main\n    sys.stdout.write(json.dumps(response, ensure_ascii=False) + \"\\n\")\nUnicodeEncodeError: 'gbk' codec can't encode character '\\u2217' in position 350: illegal multibyte sequence",
+  "status": "REPRODUCED"
+ }
+}
