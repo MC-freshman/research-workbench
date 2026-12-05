@@ -1,0 +1,72 @@
+{
+ "mode": "run",
+ "targets": 8,
+ "anchors": [
+  "SoK: Trust-Authorization Mismatch in LLM Agent Interactions",
+  "Agentic AI Security: Threats, Defenses, Evaluation, and Open Challenges",
+  "VibeGuard: A Security Gate Framework for AI-Generated Code",
+  "Controls That Cannot Fail: Silent No-Op Security Checks in Open-Source Authorization and AI-Agent Tooling"
+ ],
+ "seeds": [
+  {
+   "anchor": "SoK: Trust-Authorization Mismatch in LLM Agent Interactions",
+   "workId": "W7110815244"
+  },
+  {
+   "anchor": "Agentic AI Security: Threats, Defenses, Evaluation, and Open Challenges",
+   "workId": "W7138839765"
+  },
+  {
+   "anchor": "VibeGuard: A Security Gate Framework for AI-Generated Code",
+   "workId": "W7148544916"
+  },
+  {
+   "anchor": "Controls That Cannot Fail: Silent No-Op Security Checks in Open-Source Authorization and AI-Agent Tooling",
+   "workId": "W7221547315"
+  }
+ ],
+ "cap": {
+  "hop1Limit": 5,
+  "hop2SeedsPerAnchorPerDirection": 1
+ },
+ "hop1": {
+  "newCandidates": 30,
+  "recall": {
+   "detected": [],
+   "count": 0,
+   "recall": 0.0,
+   "hits": []
+  }
+ },
+ "hop2": {
+  "newCandidates": 62,
+  "seedCount": 8,
+  "recall": {
+   "detected": [],
+   "count": 0,
+   "recall": 0.0,
+   "hits": []
+  }
+ },
+ "cumulative": {
+  "candidates": 92,
+  "recall": {
+   "detected": [],
+   "count": 0,
+   "recall": 0.0,
+   "hits": []
+  }
+ },
+ "errors": [],
+ "llmCalls": 0,
+ "tokenCost": {
+  "prompt_tokens": 0,
+  "completion_tokens": 0,
+  "total_tokens": 0
+ },
+ "httpCounts": {
+  "api.openalex.org": 40
+ },
+ "totalHttp": 40,
+ "note": "二跳为受控抽样（每锚点每方向 1 条一跳种子）；未命中不等于结构上不可能，但按既定判据 <4/8 即封盘。"
+}

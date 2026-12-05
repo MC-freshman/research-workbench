@@ -1,0 +1,108 @@
+{
+  "session": "A6-host-channel-recheck",
+  "date": "2026-12-05",
+  "timezone": "Asia/Shanghai",
+  "mount": {
+    "mounted": true,
+    "serverName": "research-workbench-mcp",
+    "toolsListed": ["research_next_task", "research_submit_result", "research_task_status", "research_validate_result"],
+    "binding": {
+      "config": "C:\\Users\\wk\\AppData\\Roaming\\Trae CN\\User\\mcp.json",
+      "command": "E:\\ai\\ai软件开发\\科研研究系统\\.venv\\Scripts\\python.exe",
+      "args": ["mcp_server.py", "--data-dir", "E:\\ai\\ai软件开发\\科研研究系统\\projects", "--project", "prj-b99cd428", "--run-id", "trae-s1", "--max-tasks", "64"],
+      "note": "Trae 直接 stdio 启动 mcp_server.py；未经过 _gateway 1.0.5，故长驻会话改动对本挂载点不生效"
+    }
+  },
+  "environment": {
+    "traeChildEnvHasPYTHONUTF8": false,
+    "traeChildEnvHasPYTHONIOENCODING": false,
+    "simulatedChildStdoutEncoding": "gbk",
+    "simulatedChildPreferredEncoding": "cp936",
+    "utf8Mode": 0,
+    "taskPayloadHasU2217": true,
+    "u2217Count": 2,
+    "gbkEncodeResult": "UnicodeEncodeError at position 2141",
+    "utf8EncodeResult": "OK"
+  },
+  "producer": {
+    "approach": "no-network; 在临时副本上经阶段一同一 BridgeClient(extract_claims) 路径生成任务，内容取自上一轮 A6 同篇真实论文解析片段",
+    "runId": "trae-s1",
+    "taskId": "req-87bf04daa41220d537cc67af",
+    "callSite": "extract_claims",
+    "initialStatus": "queued",
+    "initialAttempts": 0
+  },
+  "hostCalls": [
+    {
+      "seq": 1,
+      "tool": "research_next_task",
+      "params": {},
+      "clientResult": { "errorCode": 6003, "error": "Connection closed" },
+      "serverSideEffect": {
+        "status": "leased",
+        "attempts": 1,
+        "leaseId": "lease-944b8a3ff6ac",
+        "leasedAt": "2026-12-05T06:01:50Z",
+        "expiresAt": "2026-12-05T06:11:50Z",
+        "eventWritten": true
+      },
+      "interpretation": "服务端已完成租约落盘，随后在序列化/写出响应时进程崩溃，传输关闭"
+    },
+    {
+      "seq": 2,
+      "tool": "research_task_status",
+      "params": { "taskId": "req-87bf04daa41220d537cc67af" },
+      "clientResult": { "errorCode": 6002, "error": "Tool research_task_status not found in mcp server mcp.config.usrlocalmcp.research-workbench-mcp" }
+    },
+    {
+      "seq": 3,
+      "tool": "research_next_task",
+      "params": {},
+      "clientResult": { "errorCode": 6002, "error": "Tool research_next_task not found in mcp server mcp.config.usrlocalmcp.research-workbench-mcp" }
+    }
+  ],
+  "hostCallCounts": {
+    "research_next_task": 2,
+    "research_task_status": 1,
+    "research_validate_result": 0,
+    "research_submit_result": 0,
+    "total": 3
+  },
+  "loopNotCompleted": {
+    "reason": "首跳 next_task 后宿主传输关闭、服务进程退出、工具注册丢失；validate/submit/replay/status 无法经宿主执行",
+    "notFakedViaStdio": true
+  },
+  "rootCause": {
+    "defectId": "D-A6-02",
+    "summary": "mcp_server.py 以 ensure_ascii=False 直接写 sys.stdout；Trae 子进程默认 stdout 为 GBK(cp936)，任务响应正文含 U+2217『∗』等非 GBK 字符，json 写出时抛 UnicodeEncodeError，进程崩溃，连接关闭，工具注册丢失",
+    "evidence": [
+      "lease 已落盘但客户端收到 Connection closed（崩溃发生在响应写出阶段，非处理前）",
+      "Trae env_keys 不含 PYTHONUTF8/PYTHONIOENCODING；模拟该环境 stdout=gbk/utf8mode=0",
+      "任务 payload 含 U+2217 ×2；gbk 编码在 position 2141 抛 UnicodeEncodeError；utf-8 正常"
+    ],
+    "contrast": "上一轮 A6 的 stdio 探针用 UTF-8 管道，故可跑通；本条只在宿主 GBK 管道下暴露"
+  },
+  "remediation": [
+    "在 mcp_server.py 启动处强制 UTF-8 stdout：sys.stdout.reconfigure(encoding='utf-8')（并对 stderr 同样处理）",
+    "或写响应时改用 ensure_ascii=True，规避非 GBK 字符崩溃（体积略增，语义不变）",
+    "或在 mcp.json 的 env 中设置 PYTHONUTF8=1 / PYTHONIOENCODING=utf-8",
+    "如需复用 _gateway 1.0.5 的长驻会话，需把 Trae 的 mcp.json 指向网关启动器而非直接 mcp_server.py"
+  ],
+  "restore": {
+    "originalFileCount": 33,
+    "originalTotalBytes": 14658465,
+    "restoredFileCount": 33,
+    "restoredTotalBytes": 14658465,
+    "changedOrNew": 0,
+    "missing": 0,
+    "runsDirRemoved": true,
+    "tempWorkDirRemoved": true
+  },
+  "evidenceFiles": [
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205\\original-manifest-before.json",
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205\\host-run\\events.jsonl",
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205\\host-run\\request-leased.json",
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205\\producer-run\\",
+    "E:\\ai\\ai软件开发\\科研研究系统\\docs\\a6-mcp-20261205\\live-20261205\\calls-log.json"
+  ]
+}
