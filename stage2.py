@@ -52,6 +52,8 @@ def main(argv=None):
                         help="当次显式同意在本机受限进程跑实验（标注 not-a-security-boundary）")
     parser.add_argument("--score-candidate", action="store_true",
                         help="显式开启 P5 候选评分；默认关闭，避免无意消耗 token")
+    parser.add_argument("--evidence-graph", action="store_true",
+                        help="在报告中附加 P7 证据图谱 R1/R2 结构空白段；默认关闭")
     args = parser.parse_args(argv)
     try:
         summary = run_stage2(
@@ -67,6 +69,7 @@ def main(argv=None):
             run_id=args.run_id, resume=args.resume, llm_mode=args.llm_mode,
             max_tasks=args.max_tasks, isolation=args.isolation,
             isolation_consent=args.consent_local, score_candidate=args.score_candidate,
+            evidence_graph=args.evidence_graph,
             progress=lambda message: print("[stage2] " + message, file=sys.stderr))
     except BridgePending as pending:
         print(json.dumps({"stage": "stage2", "ok": True, "status": "waiting-for-agent",

@@ -9,6 +9,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app import graph  # noqa: E402
+from app.api import Api  # noqa: E402
+from app.contracts import ContractSet  # noqa: E402
+from app.domain import DomainProfile  # noqa: E402
+from app.store import ProjectStore  # noqa: E402
 
 
 def _nodes():
@@ -228,6 +232,33 @@ class RuleTests(unittest.TestCase):
         strict_subjects = {item["subject"]["id"] for item in strict["findings"]
                            if item["rule"] == "R1"}
         self.assertIn("clm-method-g", strict_subjects)
+
+
+class ApiRouteTests(unittest.TestCase):
+    def _api(self, tmp):
+        contracts = ContractSet(ROOT / "contracts")
+        store = ProjectStore(tmp, contracts)
+        project = store.create_project("p7", "security-agent", "")
+        domain = DomainProfile.load(ROOT / "domain" / "security-agent.json")
+        return Api(contracts, store, domain, tmp), project["id"]
+
+    def test_graph_routes_are_read_only_and_explicit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            api, project_id = self._api(tmp)
+            status, body = api.handle("GET", "/api/projects/%s/graph" % project_id, None)
+            self.assertEqual(status, 404)
+            self.assertEqual(body["error"]["code"], "NOT_FOUND")
+            graph.write_graph(tmp, graph.build_graph(project_id, _nodes(), _edges(),
+                                                     created_at="2026-12-05T00:00:00Z"))
+            status, body = api.handle("GET", "/api/projects/%s/graph" % project_id, None)
+            self.assertEqual(status, 200)
+            self.assertEqual(len(body["graphSha256"]), 64)
+            status, body = api.handle("GET", "/api/projects/%s/graph/rules" % project_id, None)
+            self.assertEqual(status, 200)
+            self.assertEqual(body["schema"], "research-graph-rules/v1")
+            self.assertEqual(body["summary"]["findings"], 4)
+            status, _ = api.handle("POST", "/api/projects/%s/graph" % project_id, b"{}")
+            self.assertEqual(status, 405)
 
 
 class PlaceholderTests(unittest.TestCase):

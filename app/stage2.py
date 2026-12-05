@@ -9,6 +9,7 @@ from pathlib import Path
 from . import checkpoint
 from . import contribution as contribution_mod
 from . import coverage_matrix
+from . import graph as graph_mod
 from . import metrics_v1
 from . import neighbors as neighbor_search
 from . import protocol
@@ -189,7 +190,7 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
                fulltext_compare_limit=3, search_v2=False, max_queries=2,
                search_per_dim=1, citation_expansion=False, citation_seeds=2,
                llm_mode="api", max_tasks=64, isolation="auto", isolation_consent=False,
-               score_candidate=False, progress=None):
+               score_candidate=False, evidence_graph=False, progress=None):
     llm_mode = normalize_mode(llm_mode)
     progress = progress or (lambda message: None)
     data_dir = Path(data_dir) if data_dir else ROOT / "projects"
@@ -571,6 +572,8 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
         ],
     }
     evidence_sections = _c1_c2_sections(data_dir, project_id, gap, experiment)
+    if evidence_graph:
+        evidence_sections += _graph_section(data_dir, project_id)
     report = _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam,
                               ccf_result, experiment, decision, warnings, catalog, usage_total,
                               evidence_sections=evidence_sections)
@@ -721,6 +724,23 @@ def _c1_c2_sections(data_dir, project_id, gap, experiment):
             lines.append("- 局限：%s" % item)
     lines.append("")
     return lines
+
+
+def _graph_section(data_dir, project_id):
+    """P7 证据图谱段：默认关闭；缺产物时如实写“不产出结论”，不伪造空白。"""
+    try:
+        document = graph_mod.read_graph(data_dir, project_id)
+    except graph_mod.GraphError as exc:
+        reason = ("项目内没有 graph/evidence-graph.json" if exc.code == "NOT_FOUND"
+                  else "证据图谱不可回读：%s" % exc.message)
+        return ["## P7 证据图谱（结构性空白，规则式）", "",
+                "- 已启用证据图谱，但%s；本段不产出任何空白结论。" % reason, ""]
+    try:
+        rules = graph_mod.compute_findings(document)
+    except graph_mod.GraphError as exc:
+        return ["## P7 证据图谱（结构性空白，规则式）", "",
+                "- 证据图谱规则执行失败：%s；本段不产出任何空白结论。" % exc.message, ""]
+    return graph_mod.render_findings_report(rules)
 
 
 def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam, ccf_result,

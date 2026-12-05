@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import __version__
+from . import graph as graph_mod
 from . import recombine as recombine_mod
 from .gap_gate import GapGateError, assert_approvable
 from .handoff import HandoffError, build_handoff, write_handoff
@@ -151,6 +152,17 @@ class Api:
                 raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
             return 200, self._shared_limitations(parts[1])
 
+        if len(parts) == 3 and parts[0] == "projects" and parts[2] == "graph":
+            if method != "GET":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
+            return 200, self._read_graph(parts[1])
+
+        if len(parts) == 4 and parts[0] == "projects" and parts[2] == "graph" \
+                and parts[3] == "rules":
+            if method != "GET":
+                raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
+            return 200, self._graph_rules(parts[1])
+
         if len(parts) == 3 and parts[0] == "projects" and parts[2] == "reports" and method == "GET":
             return 200, {"reports": self.store.list_reports(parts[1])}
 
@@ -255,6 +267,23 @@ class Api:
         claims = self.store.list_entities(project_id, "claim", limit=500)
         return {"minCount": 3, "claimsScanned": len(claims),
                 "shared": aggregate_limitations(claims)}
+
+    # ---------- P7 证据图谱（只读；默认不参与阶段二结论） ----------
+    def _read_graph(self, project_id):
+        try:
+            document = graph_mod.read_graph(self.data_dir, project_id)
+        except graph_mod.GraphError as exc:
+            status = 404 if exc.code == "NOT_FOUND" else 422
+            raise HttpError(status, exc.code, exc.message) from exc
+        return {"graph": document, "graphSha256": graph_mod.graph_sha256(document)}
+
+    def _graph_rules(self, project_id):
+        graph_payload = self._read_graph(project_id)
+        try:
+            report = graph_mod.compute_findings(graph_payload["graph"])
+        except graph_mod.GraphError as exc:
+            raise HttpError(422, exc.code, exc.message) from exc
+        return report
 
     # ---------- 证据链（只读） ----------
     def _claim_evidence(self, project_id, claim_id):
