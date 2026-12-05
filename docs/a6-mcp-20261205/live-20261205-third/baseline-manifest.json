@@ -1,0 +1,173 @@
+﻿{
+    "capturedAt":  "2026-12-05T16:12:10.0477660+08:00",
+    "project":  "prj-b99cd428",
+    "fileCount":  33,
+    "totalBytes":  14658465,
+    "files":  [
+                  {
+                      "path":  "db.sqlite",
+                      "bytes":  65536,
+                      "sha256":  "5434f1acf148ba23c5f0a3baf8004f16cd38c4f1abaf6c763df2c43ed94fce44"
+                  },
+                  {
+                      "path":  "experiments\\audit_failplan.py",
+                      "bytes":  9319,
+                      "sha256":  "50ba7466c70863e3947c2ad9e1b7e037e8f919f9de31518292d5ca73a1f70892"
+                  },
+                  {
+                      "path":  "experiments\\make_figs.py",
+                      "bytes":  6636,
+                      "sha256":  "4d8d2f621700b5984643e170a411c5b5d206c8ff3c3f4a07a25fd36d70e8c9cf"
+                  },
+                  {
+                      "path":  "experiments\\run-20261203-105925\\stderr.log",
+                      "bytes":  0,
+                      "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                  },
+                  {
+                      "path":  "experiments\\run-20261203-105925\\stdout.log",
+                      "bytes":  3818,
+                      "sha256":  "87aad953e805a996e17b630084c40e7f3d3b34c2b290403f47d56b8f9314b0ac"
+                  },
+                  {
+                      "path":  "handoff\\handoff-20261203-144457-dcb6.json",
+                      "bytes":  14865,
+                      "sha256":  "737a83e0245e319f79f2486ad2cbd16de425e7476eab68dc1155c41bceed5227"
+                  },
+                  {
+                      "path":  "imports\\related\\manifest.json",
+                      "bytes":  3399,
+                      "sha256":  "bc145803a541739534fd743180db3be3f3818869617191c82afbfa1fde2be7b6"
+                  },
+                  {
+                      "path":  "imports\\related\\pap-03b28a04.abstract.txt",
+                      "bytes":  726,
+                      "sha256":  "321150acda7b1cef11ccb04c06ab2dc5bce6b969ca1a22656d5e560603e4808a"
+                  },
+                  {
+                      "path":  "imports\\related\\pap-03b28a04.pdf",
+                      "bytes":  10110115,
+                      "sha256":  "4ffc8f52c6a2c54c552ba44cf91feee041ed74dac26356021de699653efe7fb4"
+                  },
+                  {
+                      "path":  "imports\\related\\pap-32aa4567.abstract.txt",
+                      "bytes":  1575,
+                      "sha256":  "b4e03532715e5032611aa6de4de0cdd7f70f8194ae08dced47ab334d0c53c5aa"
+                  },
+                  {
+                      "path":  "imports\\related\\pap-32aa4567.pdf",
+                      "bytes":  511318,
+                      "sha256":  "859824e07dff49870e36f402fff1ffb2794382b8bbf2edb81f1595d382ea06a7"
+                  },
+                  {
+                      "path":  "imports\\related\\pap-52c0b945.abstract.txt",
+                      "bytes":  1218,
+                      "sha256":  "a3824f51aae7e6a1cc913819293fbf23ee456362f961f0d8d32b1b3155cff5fe"
+                  },
+                  {
+                      "path":  "imports\\related\\pap-52c0b945.pdf",
+                      "bytes":  219634,
+                      "sha256":  "3478d9ce2a719aee01c6e98b0b955e912383a99de925ffeba470b9911a0db6f7"
+                  },
+                  {
+                      "path":  "imports\\related\\pap-fadc7d4b.abstract.txt",
+                      "bytes":  1223,
+                      "sha256":  "1a388dc1609fa41c11ee591c822c9af9d27e8b5146ca4841922f714433ce90da"
+                  },
+                  {
+                      "path":  "imports\\related\\pap-fadc7d4b.pdf",
+                      "bytes":  3327499,
+                      "sha256":  "f401aa367e38df0813f047d61abd61eef946b587c8040004ca7fcfb52e52fc1f"
+                  },
+                  {
+                      "path":  "project.json",
+                      "bytes":  477,
+                      "sha256":  "8544c89fcb9792fd808ecf116657ecc0e94e3d4d5adbc089a0bea159828e4005"
+                  },
+                  {
+                      "path":  "reports\\audit-failplan-20261203-105925.json",
+                      "bytes":  3576,
+                      "sha256":  "f254437795039933931463ce9e45b0ea7512825fa9346c8a07840e5b1fe68651"
+                  },
+                  {
+                      "path":  "reports\\audit-failplan-20261203-105925.md",
+                      "bytes":  3116,
+                      "sha256":  "545db00ecf92c6a0fd3b6121ebfab1460037345385c8151b2686ac14c640fba4"
+                  },
+                  {
+                      "path":  "reports\\figure-contracts-20261203.md",
+                      "bytes":  1664,
+                      "sha256":  "9d89f9741bf96c3f59ebdf522f422ea7eb4b47dea61b3bf5635f0260059b2cac"
+                  },
+                  {
+                      "path":  "reports\\figures\\fig_e14_flow.png",
+                      "bytes":  118968,
+                      "sha256":  "e72a22e1b30a7a68410f6c9cb79017e300fae0b258f7efc26b4e5a4198982aa4"
+                  },
+                  {
+                      "path":  "reports\\figures\\fig_gate_matrix.png",
+                      "bytes":  113112,
+                      "sha256":  "6f8fde11b80645a6b464ae59cbe50f149a3ef0ce0bde26fca13eb3dcca15810f"
+                  },
+                  {
+                      "path":  "reports\\figures\\fig_st_curve.png",
+                      "bytes":  88503,
+                      "sha256":  "846608cfd6cdc1c6f3c8205faa4b07348fa8f76a911aa14737aa7a4009b09924"
+                  },
+                  {
+                      "path":  "reports\\figures\\manifest.json",
+                      "bytes":  1221,
+                      "sha256":  "205dc5d9e710ef1a06ad1a2d80fef43174419e7324ec4914920d256db1a64002"
+                  },
+                  {
+                      "path":  "reports\\paper-draft-20261203.md",
+                      "bytes":  12422,
+                      "sha256":  "b2132635707a5ab35a3cd7bf9ff03ed281d7475c756e4303ff2254a0f26ee2d0"
+                  },
+                  {
+                      "path":  "reports\\paper-outline-20261203-111040.md",
+                      "bytes":  12401,
+                      "sha256":  "58a748d5a367d36069b06d2bdfa6808f1481c8c4ea5e7e5c76a7423a618b7b1c"
+                  },
+                  {
+                      "path":  "reports\\paper-outline-20261203-153458-331a.json",
+                      "bytes":  8986,
+                      "sha256":  "7f1c24a753fd24841ef75398efe4925beb869802ebf8173357398aedd11cc726"
+                  },
+                  {
+                      "path":  "reports\\paper-outline-20261203-153458-331a.md",
+                      "bytes":  6175,
+                      "sha256":  "c98d1d05c39e455bc6089fd3c3741a690e18ed87b9eeae1c42f4d5ceb94d3f4a"
+                  },
+                  {
+                      "path":  "reports\\paper-review-trajectory-20261203.md",
+                      "bytes":  1640,
+                      "sha256":  "c7f728f24daaaf92e5ed0ca62bec5b23405742de9c6dd38c9d887f1449e8821e"
+                  },
+                  {
+                      "path":  "reports\\plan-stage1-20261204-124023.json",
+                      "bytes":  1475,
+                      "sha256":  "1c40bd3ddfe4214d375fb9ec0cd7764f6838febb80d6471c9833f3eed56f1f19"
+                  },
+                  {
+                      "path":  "reports\\plan-stage1-20261204-124034.json",
+                      "bytes":  1318,
+                      "sha256":  "18533124eb246b5c363f1364c65461a35db1795a77b6a6d206a9ed8e4ab39564"
+                  },
+                  {
+                      "path":  "reports\\plan-stage2-20261204-080920.json",
+                      "bytes":  2297,
+                      "sha256":  "e6f52edbb9c75a2ce84b7e262aa1b5bf4bb09bfbcb9d62643b52c7513d0c6522"
+                  },
+                  {
+                      "path":  "reports\\plan-stage2-20261204-081219.json",
+                      "bytes":  2507,
+                      "sha256":  "f0adb776d64bc512c1b01348fa746c3a8e4981a8792f2e81174a3dd245b55b4c"
+                  },
+                  {
+                      "path":  "reports\\plan-stage2-20261204-124023.json",
+                      "bytes":  1726,
+                      "sha256":  "fbc95ceee75fbafdc1e5b417a9f604fc0ad7fb8bca2634621336fa9c2d9e4444"
+                  }
+              ]
+}

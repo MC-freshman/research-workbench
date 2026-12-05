@@ -1,0 +1,216 @@
+{
+  "schema": "a6-host-loop-calls/v1",
+  "date": "2026-12-05",
+  "purpose": "A6 最终宿主闭环：第三次重载后，在 Trae 宿主内调用四个 research-workbench-mcp 工具完成 next→status→validate→submit→replay→next",
+  "host": {
+    "config": "C:\\Users\\wk\\AppData\\Roaming\\Trae CN\\User\\mcp.json",
+    "server": "research-workbench-bridge/1.0.1",
+    "project": "prj-b99cd428",
+    "runId": "trae-s1",
+    "dataDir": "E:\\ai\\ai软件开发\\科研研究系统\\projects",
+    "toolTransport": "Trae 宿主 MCP（DeferExecuteTool → Exec 内 tools.<name>），非 stdio 探针",
+    "observedServerProcesses": [
+      {
+        "pid": 26188,
+        "python": "E:\\ai\\ai软件开发\\科研研究系统\\.venv\\Scripts\\python.exe",
+        "command": "mcp_server.py --data-dir ...\\projects --project prj-b99cd428 --run-id trae-s1 --max-tasks 64"
+      },
+      {
+        "pid": 21420,
+        "python": "D:\\Various_programming_languages\\PPython\\python.exe",
+        "command": "mcp_server.py --data-dir ...\\projects --project prj-b99cd428 --run-id trae-s1 --max-tasks 64",
+        "note": "同 run 的第二个留存实例；本轮 6 次调用全部由宿主路由到在线实例，无并发冲突读数"
+      }
+    ]
+  },
+  "baseline": {
+    "fileCount": 33,
+    "totalBytes": 14658465,
+    "manifest": "docs/a6-mcp-20261205/live-20261205-third/baseline-manifest.json"
+  },
+  "producer": {
+    "command": ".venv\\Scripts\\python.exe stage1.py --project prj-b99cd428 --topic \"prompt injection defenses for LLM agents\" --max-papers 1 --pages 1 --max-chunks 1 --llm-mode bridge --run-id trae-s1 --max-tasks 64",
+    "exitCode": 3,
+    "status": "waiting-for-agent",
+    "taskId": "req-87bf04daa41220d537cc67af",
+    "callSite": "extract_claims",
+    "taskStateAfterProduce": {
+      "status": "queued",
+      "attempts": 0,
+      "lease": null,
+      "bodyChars": 4335,
+      "u2217Count": 2
+    },
+    "note": "正文含 U+2217 ∗ ×2，满足 GBK stdout 崩溃前条件"
+  },
+  "calls": [
+    {
+      "step": 1,
+      "label": "research_next_task#1",
+      "durationMs": 2238,
+      "isError": false,
+      "error": null,
+      "returned": {
+        "taskId": "req-87bf04daa41220d537cc67af",
+        "callSite": "extract_claims",
+        "status": "leased",
+        "attempts": 1,
+        "leaseId": "lease-d5bd2fa030d0",
+        "deadlineAt": "2026-12-05T08:27:29Z",
+        "bodyChars": 4335,
+        "u2217Count": 2,
+        "readback": "首次 Exec 解析用了 structuredContent 键名；宿主的键为 structured_content，故脚本内记为 null。租约读数由随后 task_status 与 requests/<taskId>.json 回读确认，未重复调用 next_task。"
+      },
+      "signals": {
+        "connectionClosed": false,
+        "toolNotFound": false,
+        "surrogatesNotAllowed": false
+      }
+    },
+    {
+      "step": 2,
+      "label": "research_task_status",
+      "durationMs": 1715,
+      "isError": false,
+      "error": null,
+      "returned": {
+        "taskId": "req-87bf04daa41220d537cc67af",
+        "status": "leased",
+        "attempts": 1,
+        "deadlineAt": "2026-12-05T08:27:29Z",
+        "lease": {
+          "leaseId": "lease-d5bd2fa030d0",
+          "leasedAt": "2026-12-05T08:12:58Z",
+          "expiresAt": "2026-12-05T08:22:58Z"
+        },
+        "resultSha256": null,
+        "lastError": null
+      },
+      "signals": {
+        "connectionClosed": false,
+        "toolNotFound": false,
+        "surrogatesNotAllowed": false
+      }
+    },
+    {
+      "step": 3,
+      "label": "research_validate_result(中文)",
+      "durationMs": 1836,
+      "isError": false,
+      "error": null,
+      "requestedResult": {
+        "chineseChars": 59,
+        "bytes": 724
+      },
+      "returned": {
+        "ok": true,
+        "bytes": 724
+      },
+      "signals": {
+        "connectionClosed": false,
+        "toolNotFound": false,
+        "surrogatesNotAllowed": false
+      }
+    },
+    {
+      "step": 4,
+      "label": "research_submit_result#1",
+      "durationMs": 1736,
+      "isError": false,
+      "error": null,
+      "returned": {
+        "status": "accepted",
+        "taskId": "req-87bf04daa41220d537cc67af",
+        "validation": {
+          "ok": true,
+          "bytes": 724
+        }
+      },
+      "signals": {
+        "connectionClosed": false,
+        "toolNotFound": false,
+        "surrogatesNotAllowed": false
+      }
+    },
+    {
+      "step": 5,
+      "label": "research_submit_result#replay",
+      "durationMs": 1829,
+      "isError": false,
+      "error": null,
+      "returned": {
+        "status": "replayed",
+        "taskId": "req-87bf04daa41220d537cc67af",
+        "validation": {
+          "ok": true,
+          "bytes": 724
+        }
+      },
+      "signals": {
+        "connectionClosed": false,
+        "toolNotFound": false,
+        "surrogatesNotAllowed": false
+      }
+    },
+    {
+      "step": 6,
+      "label": "research_next_task#2",
+      "durationMs": 1443,
+      "isError": false,
+      "error": null,
+      "returned": {
+        "task": null
+      },
+      "signals": {
+        "connectionClosed": false,
+        "toolNotFound": false,
+        "surrogatesNotAllowed": false
+      }
+    }
+  ],
+  "callCounts": {
+    "research_next_task": 2,
+    "research_task_status": 1,
+    "research_validate_result": 1,
+    "research_submit_result": 2,
+    "total": 6
+  },
+  "totalMcpCallMs": 10797,
+  "finalDiskReadings": {
+    "taskStatus": "accepted",
+    "attempts": 1,
+    "lease": null,
+    "lastError": null,
+    "resultSha256": "02247e6896fa7132f03d04ac1834d851f1e87adff9df5cbb0d8b8d61f2d21128",
+    "submittedAt": "2026-12-05T08:13:27Z",
+    "events": [
+      {"at": "2026-12-05T08:12:29Z", "event": "queued"},
+      {"at": "2026-12-05T08:12:58Z", "event": "leased", "detail": "lease-d5bd2fa030d0"},
+      {"at": "2026-12-05T08:13:27Z", "event": "accepted", "detail": "02247e6896fa7132"}
+    ]
+  },
+  "submittedPayload": {
+    "claims": [
+      {
+        "kind": "problem",
+        "text": "LLM 智能体易受提示注入：外部工具返回的数据可劫持智能体执行恶意任务。",
+        "quote": "AI agents are vulnerable to prompt injection attacks where data returned by external tools hijacks the agent to execute malicious tasks.",
+        "page": 1,
+        "confidence": 0.9
+      },
+      {
+        "kind": "method",
+        "text": "AgentDojo 提供可扩展的评估环境，用 97 个真实任务与 629 个安全用例衡量攻击与防御。",
+        "quote": "We populate the environment with 97 realistic tasks (e.g., managing an email client, navigating an e-banking website, or making travel bookings), 629 security test cases, and various attack and defense paradigms from the literature.",
+        "page": 1,
+        "confidence": 0.85
+      }
+    ]
+  },
+  "forbiddenSignalsObserved": {
+    "Connection closed": false,
+    "Tool not found": false,
+    "surrogates not allowed": false
+  },
+  "conclusion": "6 次宿主调用全部成功；租约 leased→accepted、lease=null；同结果重放 replayed；next_task 收尾 null。"
+}
