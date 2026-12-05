@@ -18,9 +18,11 @@ from app.store import ProjectStore  # noqa: E402
 def _nodes():
     return [
         {"id": "clm-method-a", "kind": "claim",
-         "label": "SecBench evaluates tool-boundary sandboxing", "spanIds": ["spn-0001"]},
+         "label": "SecBench evaluates tool-boundary sandboxing", "spanIds": ["spn-0001"],
+         "family": "static-policy", "claimStatus": "supported"},
         {"id": "clm-method-b", "kind": "claim",
-         "label": "GuardFlow static policy engine", "spanIds": ["spn-0002"]},
+         "label": "GuardFlow static policy engine", "spanIds": ["spn-0002"],
+         "family": "static-policy"},
         {"id": "clm-method-c", "kind": "claim",
          "label": "AsyncGuard concurrent scheduler", "spanIds": ["spn-0003"]},
         {"id": "clm-method-d", "kind": "claim",
@@ -28,9 +30,11 @@ def _nodes():
         {"id": "clm-method-e", "kind": "claim",
          "label": "RateLimiter token bucket", "spanIds": ["spn-0005"]},
         {"id": "clm-method-f", "kind": "claim",
-         "label": "CommitTimeAuthZ gate", "spanIds": ["spn-0006"]},
+         "label": "CommitTimeAuthZ gate", "spanIds": ["spn-0006"],
+         "claimStatus": "supported"},
         {"id": "clm-method-g", "kind": "claim",
-         "label": "OrderGuard scheduler", "spanIds": ["spn-0014"]},
+         "label": "OrderGuard scheduler", "spanIds": ["spn-0014"],
+         "family": "static-policy"},
         {"id": "asm-sequential", "kind": "assumption",
          "label": "tool calls are sequential", "spanIds": ["spn-0007"]},
         {"id": "asm-concurrent", "kind": "assumption",
@@ -50,6 +54,20 @@ def _nodes():
          "label": "tool calls sequential", "spanIds": ["spn-0015"]},
         {"id": "bm-order", "kind": "benchmark",
          "label": "sequential tool benchmark", "spanIds": ["spn-0016"]},
+        {"id": "lim-solved", "kind": "limitation", "label": "prompt leakage",
+         "spanIds": ["spn-0017"], "resolution": "solved"},
+        {"id": "lim-open", "kind": "limitation", "label": "cross-tenant isolation",
+         "spanIds": ["spn-0018"], "resolution": "open"},
+        {"id": "lim-unknown", "kind": "limitation", "label": "latency overhead",
+         "spanIds": ["spn-0019"], "resolution": "unknown"},
+        {"id": "ctr-incremental", "kind": "contribution", "label": "reuse prompt filter",
+         "spanIds": ["spn-0020"]},
+        {"id": "ctr-novel", "kind": "contribution", "label": "tenant-aware gate",
+         "spanIds": ["spn-0021"]},
+        {"id": "ctr-unknown", "kind": "contribution", "label": "latency-aware scheduler",
+         "spanIds": ["spn-0022"]},
+        {"id": "ctr-none", "kind": "contribution", "label": "unlinked idea",
+         "spanIds": ["spn-0023"]},
     ]
 
 
@@ -89,6 +107,24 @@ def _edges():
          "spanIds": ["spn-0015"]},
         {"id": "e-013", "type": "evaluated_on", "from": "clm-method-g", "to": "bm-order",
          "spanIds": ["spn-0016"]},
+        # R3：同一 benchmark 被同一方法族的两个方法使用 → 上下文空白候选
+        {"id": "e-014", "type": "evaluated_on", "from": "clm-method-g", "to": "bm-seqbench",
+         "spanIds": ["spn-0009"]},
+        # R4：两端均 supported → 非降级矛盾候选
+        {"id": "e-015", "type": "contradicts", "from": "clm-method-a", "to": "clm-method-f",
+         "spanIds": ["spn-0001"]},
+        # R4：两端状态缺失 → 降级矛盾候选
+        {"id": "e-016", "type": "contradicts", "from": "clm-method-d", "to": "clm-method-e",
+         "spanIds": ["spn-0004"]},
+        # C3：真实 contribution → limitation 边
+        {"id": "e-017", "type": "addresses", "from": "ctr-incremental", "to": "lim-solved",
+         "spanIds": ["spn-0020"]},
+        {"id": "e-018", "type": "addresses", "from": "ctr-novel", "to": "lim-solved",
+         "spanIds": ["spn-0021"]},
+        {"id": "e-019", "type": "addresses", "from": "ctr-novel", "to": "lim-open",
+         "spanIds": ["spn-0021"]},
+        {"id": "e-020", "type": "addresses", "from": "ctr-unknown", "to": "lim-unknown",
+         "spanIds": ["spn-0022"]},
     ]
 
 
@@ -101,8 +137,8 @@ class GraphBuildTests(unittest.TestCase):
     def test_build_validates_and_hashes(self):
         document = _graph()
         self.assertEqual(document["schema"], "research-evidence-graph/v1")
-        self.assertEqual(len(document["nodes"]), 16)
-        self.assertEqual(len(document["edges"]), 13)
+        self.assertEqual(len(document["nodes"]), 23)
+        self.assertEqual(len(document["edges"]), 20)
         digest = graph.graph_sha256(document)
         self.assertEqual(len(digest), 64)
         self.assertEqual(digest, graph.graph_sha256(document))
@@ -142,7 +178,7 @@ class GraphBuildTests(unittest.TestCase):
             item.pop("id")
         document = graph.build_graph("prj-aaaaaaaa", _nodes(), edges)
         self.assertEqual([row["id"] for row in document["edges"]],
-                         ["e-%03d" % index for index in range(1, 14)])
+                         ["e-%03d" % index for index in range(1, 21)])
 
     def test_roundtrip_write_and_read(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -196,14 +232,33 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(len(exact), 1)
         self.assertFalse(exact[0]["degraded"])
 
+    def test_r3_single_family_benchmark(self):
+        rows = self._findings("R3")
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["subject"]["id"], "bm-seqbench")
+        self.assertEqual(row["regionType"], "context-gap")
+        self.assertFalse(row["degraded"])
+        self.assertEqual(sorted(row["edgeIds"]), ["e-002", "e-014"])
+
+    def test_r4_strong_and_degraded(self):
+        rows = {item["subject"]["id"] + "/" + item["target"]["id"]: item
+                for item in self._findings("R4")}
+        strong = rows["clm-method-a/clm-method-f"]
+        self.assertFalse(strong["degraded"])
+        self.assertEqual(strong["regionType"], "conflicting-evidence")
+        degraded = rows["clm-method-d/clm-method-e"]
+        self.assertTrue(degraded["degraded"])
+
     def test_findings_carry_rule_and_edge_ids(self):
         for item in self.report["findings"]:
-            self.assertIn(item["rule"], ("R1", "R2"))
+            self.assertIn(item["rule"], ("R1", "R2", "R3", "R4"))
             self.assertTrue(item["edgeIds"])
             self.assertTrue(item["spanIds"])
             self.assertIsInstance(item["degraded"], bool)
-        self.assertEqual(self.report["rules"]["notImplemented"], ["R3", "R4"])
-        self.assertEqual(self.report["capabilities"]["notImplemented"], ["C1", "C3"])
+        self.assertEqual(self.report["rules"]["notImplemented"], [])
+        self.assertEqual(self.report["capabilities"]["C3"]["status"], "implemented")
+        self.assertEqual(self.report["capabilities"]["C1"]["status"], "partial")
 
     def test_same_input_is_byte_identical(self):
         first = json.dumps(graph.compute_findings(_graph()), ensure_ascii=False,
@@ -256,23 +311,50 @@ class ApiRouteTests(unittest.TestCase):
             status, body = api.handle("GET", "/api/projects/%s/graph/rules" % project_id, None)
             self.assertEqual(status, 200)
             self.assertEqual(body["schema"], "research-graph-rules/v1")
-            self.assertEqual(body["summary"]["findings"], 4)
+            self.assertEqual(body["summary"]["findings"], 7)
+            status, body = api.handle("GET", "/api/projects/%s/graph/bipartite" % project_id,
+                                      None)
+            self.assertEqual(status, 200)
+            self.assertEqual(body["schema"], "research-contribution-limitation-bipartite/v1")
+            self.assertEqual(body["summary"]["edges"], 4)
             status, _ = api.handle("POST", "/api/projects/%s/graph" % project_id, b"{}")
             self.assertEqual(status, 405)
 
 
-class PlaceholderTests(unittest.TestCase):
-    def test_bipartite_not_implemented(self):
-        result = graph.contribution_limitation_bipartite(_graph())
-        self.assertFalse(result["implemented"])
-        self.assertEqual(result["labels"], ["incremental", "novel-direction", "ungrounded"])
+class BipartiteTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.result = graph.contribution_limitation_bipartite(_graph())
+        cls.rows = {row["id"]: row for row in cls.result["contributions"]}
 
-    def test_report_renders_rule_and_degrades(self):
-        lines = graph.render_findings_report(graph.compute_findings(_graph()))
+    def test_real_edges_keep_span_ids(self):
+        self.assertTrue(self.result["implemented"])
+        edges = {row["edgeId"]: row for row in self.result["edges"]}
+        self.assertEqual(sorted(edges), ["e-017", "e-018", "e-019", "e-020"])
+        for row in edges.values():
+            self.assertTrue(row["spanIds"])
+        ignored = {row["edgeId"] for row in self.result["ignoredAddresses"]}
+        self.assertEqual(ignored, {"e-007", "e-009"})
+
+    def test_positioning_labels(self):
+        self.assertEqual(self.rows["ctr-incremental"]["positioning"], "incremental")
+        self.assertFalse(self.rows["ctr-incremental"]["degraded"])
+        self.assertEqual(self.rows["ctr-novel"]["positioning"], "novel-direction")
+        self.assertFalse(self.rows["ctr-novel"]["degraded"])
+        self.assertIsNone(self.rows["ctr-unknown"]["positioning"])
+        self.assertTrue(self.rows["ctr-unknown"]["degraded"])
+        self.assertEqual(self.rows["ctr-none"]["positioning"], "ungrounded")
+        self.assertEqual(self.result["summary"]["undetermined"], 1)
+        self.assertEqual(self.result["summary"]["byLabel"]["incremental"], 1)
+
+    def test_report_renders_rules_and_bipartite(self):
+        lines = (graph.render_findings_report(graph.compute_findings(_graph()))
+                 + graph.render_bipartite_report(self.result))
         text = "\n".join(lines)
         self.assertIn("P7 证据图谱", text)
-        self.assertIn("R1", text)
-        self.assertIn("R3/R4 与 C1/C3 本批未实现", text)
+        self.assertIn("R1–R4", text)
+        self.assertIn("贡献 × 局限二部图", text)
+        self.assertIn("未判定", text)
         self.assertIn("降级覆盖", text)
 
 

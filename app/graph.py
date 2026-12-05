@@ -29,14 +29,21 @@ from .protocol import PROJECT_ID_RE
 
 GRAPH_SCHEMA = "research-evidence-graph/v1"
 RULES_SCHEMA = "research-graph-rules/v1"
+BIPARTITE_SCHEMA = "research-contribution-limitation-bipartite/v1"
 
 NODE_KINDS = ("paper", "claim", "limitation", "contribution",
               "assumption", "condition", "benchmark")
 EDGE_TYPES = ("supports", "contradicts", "addresses",
               "fails_under", "assumes", "evaluated_on")
-IMPLEMENTED_RULES = ("R1", "R2")
-NOT_IMPLEMENTED_RULES = ("R3", "R4")
-NOT_IMPLEMENTED_CAPABILITIES = ("C1", "C3")
+CLAIM_STATUSES = ("supported", "contested", "unsupported", "unverified")
+RESOLUTIONS = ("solved", "open", "unknown")
+CONTRIBUTION_LABELS = ("incremental", "novel-direction", "ungrounded")
+IMPLEMENTED_RULES = ("R1", "R2", "R3", "R4")
+NOT_IMPLEMENTED_RULES = ()
+CAPABILITY_STATUS = {
+    "C1": {"status": "partial", "missing": ["LLM 描述", "gap 实体写入"]},
+    "C3": {"status": "implemented", "missing": []},
+}
 
 ID_RE = re.compile(r"^[a-z][a-z0-9_-]{2,63}$")
 DEFAULT_SIMILARITY_THRESHOLD = 0.6
@@ -44,15 +51,6 @@ MAX_LABEL = 500
 MAX_NOTE = 1000
 _TOKEN_RE = re.compile(r"[a-z0-9]{2,}")
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]+")
-
-# C1/C3（贡献 × 局限二部图）本批不实现，只留接口与形状占位。
-BIPARTITE_FIXTURE_PLACEHOLDER = {
-    "implemented": False,
-    "schema": "research-contribution-limitation-bipartite/v1",
-    "edges": "addresses（contribution → limitation）",
-    "labels": ["incremental", "novel-direction", "ungrounded"],
-    "reason": "C1/C3 本批不实现；先留接口与 fixture 形状，待单独批准。",
-}
 
 
 class GraphError(Exception):
@@ -142,6 +140,20 @@ def _normalize_nodes(nodes):
         if node.get("testsAssumptions") is not None:
             row["testsAssumptions"] = _id_list(node.get("testsAssumptions"),
                                                 path + ".testsAssumptions")
+        if node.get("family") is not None:
+            if kind != "claim" or not _text(node["family"]) or len(node["family"]) > 100:
+                _fail("INVALID_GRAPH", path + ".family is only for claim nodes, non-empty, <=100 chars")
+            row["family"] = node["family"]
+        if node.get("resolution") is not None:
+            if kind != "limitation" or node["resolution"] not in RESOLUTIONS:
+                _fail("INVALID_GRAPH", path + ".resolution is only for limitation nodes "
+                      "and must be solved/open/unknown")
+            row["resolution"] = node["resolution"]
+        if node.get("claimStatus") is not None:
+            if kind != "claim" or node["claimStatus"] not in CLAIM_STATUSES:
+                _fail("INVALID_GRAPH", path + ".claimStatus is only for claim nodes "
+                      "and must be supported/contested/unsupported/unverified")
+            row["claimStatus"] = node["claimStatus"]
         if node.get("note") is not None:
             if not isinstance(node["note"], str) or len(node["note"]) > MAX_NOTE:
                 _fail("INVALID_GRAPH", path + ".note must be a string of at most %d chars" % MAX_NOTE)
@@ -239,12 +251,12 @@ def graph_sha256(document):
 
 # ---------- 规则 R1 / R2（零 LLM、可复算） ----------
 
-def _finding(rule, region_type, subject, assumption, edges, spans, degraded, statement):
+def _finding(rule, region_type, subject, target, edges, spans, degraded, statement):
     return {
         "rule": rule,
         "regionType": region_type,
         "subject": {"id": subject["id"], "kind": subject["kind"], "label": subject["label"]},
-        "target": {"id": assumption["id"], "label": assumption["label"]},
+        "target": {"id": target["id"], "kind": target["kind"], "label": target["label"]},
         "edgeIds": [edge["id"] for edge in edges],
         "spanIds": sorted(set(spans)),
         "degraded": bool(degraded),
@@ -333,6 +345,52 @@ def compute_findings(graph, threshold=DEFAULT_SIMILARITY_THRESHOLD):
         findings.append(_finding("R2", "uncovered", subject, target,
                                  [edge] + declared, edge["spanIds"], bool(declared), statement))
 
+    # R3：某 benchmark 只被单一方法族使用（至少 2 个方法，避免把“只有一篇在用”当偏置）。
+    benchmark_uses = {}
+    for edge in edges:
+        if edge["type"] == "evaluated_on":
+            benchmark_uses.setdefault(edge["to"], []).append(edge)
+    for benchmark_id, uses in benchmark_uses.items():
+        methods = {edge["from"]: nodes[edge["from"]] for edge in uses}
+        if len(methods) < 2:
+            continue
+        families = {node.get("family") for node in methods.values() if node.get("family")}
+        missing_family = any(not node.get("family") for node in methods.values())
+        if len(families) > 1:
+            continue
+        subject = nodes[benchmark_id]
+        representative = nodes[sorted(methods)[0]]
+        family_label = (sorted(families)[0] if families else "未声明方法族")
+        degraded = missing_family
+        statement = ("基准「%s」仅被同一方法族「%s」的 %d 个方法使用；按 R3 记为上下文空白候选。"
+                     % (subject["label"], family_label, len(methods)))
+        if degraded:
+            statement += "（部分方法未声明 family，按方法身份近似分组，判定降级。）"
+        findings.append(_finding("R3", "context-gap", subject, representative,
+                                 uses, [span for edge in uses for span in edge["spanIds"]],
+                                 degraded, statement))
+
+    # R4：存在 contradicts 边，且两端主张均被支持 → 矛盾未决。
+    for edge in edges:
+        if edge["type"] != "contradicts":
+            continue
+        left, right = nodes[edge["from"]], nodes[edge["to"]]
+        statuses = (left.get("claimStatus"), right.get("claimStatus"))
+        if any(status in ("unsupported", "contested") for status in statuses):
+            continue
+        degraded = any(status != "supported" for status in statuses)
+        if degraded:
+            statement = ("主张「%s」与「%s」存在 contradicts 边，但至少一端状态未标 supported"
+                         "（实测 %s / %s），按 R4 记为降级矛盾候选，需人工核对。"
+                         % (left["label"], right["label"], statuses[0] or "缺失",
+                            statuses[1] or "缺失"))
+        else:
+            statement = ("主张「%s」与「%s」各自被支持，但存在 contradicts 边；"
+                         "按 R4 记为未决证据冲突候选。" % (left["label"], right["label"]))
+        subject, target = sorted((left, right), key=lambda node: node["id"])
+        findings.append(_finding("R4", "conflicting-evidence", subject, target,
+                                 [edge], edge["spanIds"], degraded, statement))
+
     findings.sort(key=lambda item: (item["rule"], item["subject"]["id"], item["target"]["id"],
                                     ",".join(item["edgeIds"])))
     covered.sort(key=lambda item: (item["rule"], item["subject"]["id"], item["target"]["id"]))
@@ -345,7 +403,7 @@ def compute_findings(graph, threshold=DEFAULT_SIMILARITY_THRESHOLD):
         "threshold": float(threshold),
         "rules": {"implemented": list(IMPLEMENTED_RULES),
                   "notImplemented": list(NOT_IMPLEMENTED_RULES)},
-        "capabilities": {"notImplemented": list(NOT_IMPLEMENTED_CAPABILITIES)},
+        "capabilities": {key: dict(value) for key, value in CAPABILITY_STATUS.items()},
         "findings": findings,
         "covered": covered,
         "summary": {
@@ -357,12 +415,98 @@ def compute_findings(graph, threshold=DEFAULT_SIMILARITY_THRESHOLD):
     }
 
 
-def contribution_limitation_bipartite(graph=None):
-    """C1/C3 接口占位：本批不实现，返回固定形状而不是伪造结果。"""
-    result = dict(BIPARTITE_FIXTURE_PLACEHOLDER)
-    if graph is not None:
-        result["nodeKinds"] = sorted({node.get("kind") for node in graph.get("nodes") or []})
-    return result
+def contribution_limitation_bipartite(graph):
+    """C3 贡献 × 局限二部图：只有 contribution → limitation 的 addresses 边算真实边。
+
+    局限的解决状态由 limitation 节点的 ``resolution`` 显式给出（solved/open/unknown）：
+    - 只连到 solved → incremental
+    - 只要连到 open → novel-direction
+    - 含 unknown 或非 contribution→limitation 的 addresses 边 → 标 degraded / 记入 ignored
+    不推断未标注的解决状态，也不伪造边；每条真实边都保留 ``spanIds`` 供回指。
+    """
+    validate_graph(graph)
+    nodes = {node["id"]: node for node in graph["nodes"]}
+    edges = graph["edges"]
+    real_edges, ignored = [], []
+    for edge in edges:
+        if edge["type"] != "addresses":
+            continue
+        source, target = nodes[edge["from"]], nodes[edge["to"]]
+        if source["kind"] == "contribution" and target["kind"] == "limitation":
+            real_edges.append(edge)
+        else:
+            ignored.append({
+                "edgeId": edge["id"],
+                "reason": "addresses 边不是 contribution → limitation（%s → %s）"
+                          % (source["kind"], target["kind"]),
+            })
+
+    linked = {}
+    for edge in real_edges:
+        linked.setdefault(edge["from"], []).append(edge)
+    limitations = []
+    for node_id in sorted({edge["to"] for edge in real_edges}):
+        node = nodes[node_id]
+        limitation_edges = [edge for edge in real_edges if edge["to"] == node_id]
+        limitations.append({
+            "id": node_id,
+            "label": node["label"],
+            "resolution": node.get("resolution") or "unknown",
+            "addressedBy": sorted({edge["from"] for edge in limitation_edges}),
+            "edgeIds": sorted(edge["id"] for edge in limitation_edges),
+        })
+
+    contributions = []
+    for node in sorted((item for item in graph["nodes"] if item["kind"] == "contribution"),
+                       key=lambda item: item["id"]):
+        edges_here = sorted(linked.get(node["id"], []), key=lambda edge: edge["id"])
+        if not edges_here:
+            contributions.append({
+                "id": node["id"], "label": node["label"], "positioning": "ungrounded",
+                "limitationIds": [], "edgeIds": [], "degraded": False,
+                "reason": "没有任何 contribution → limitation 的 addresses 边",
+            })
+            continue
+        resolutions = [nodes[edge["to"]].get("resolution") or "unknown" for edge in edges_here]
+        if any(value == "open" for value in resolutions):
+            label = "novel-direction"
+            degraded = any(value == "unknown" for value in resolutions)
+            reason = "连到仍开放（open）的局限" + ("；另有 unknown 局限未确认" if degraded else "")
+        elif all(value == "solved" for value in resolutions):
+            label, degraded, reason = "incremental", False, "只连到已解决（solved）的局限"
+        else:
+            label, degraded = None, True
+            reason = "局限解决状态含 unknown，无法确定性判定增量或新方向"
+        contributions.append({
+            "id": node["id"], "label": node["label"], "positioning": label,
+            "limitationIds": sorted({edge["to"] for edge in edges_here}),
+            "edgeIds": [edge["id"] for edge in edges_here],
+            "degraded": degraded, "reason": reason,
+        })
+
+    by_label = {label: 0 for label in CONTRIBUTION_LABELS}
+    for row in contributions:
+        if row["positioning"]:
+            by_label[row["positioning"]] = by_label.get(row["positioning"], 0) + 1
+    return {
+        "schema": BIPARTITE_SCHEMA,
+        "implemented": True,
+        "graphSha256": graph_sha256(graph),
+        "labels": list(CONTRIBUTION_LABELS),
+        "edges": [{"edgeId": edge["id"], "contributionId": edge["from"],
+                   "limitationId": edge["to"], "spanIds": list(edge["spanIds"])}
+                  for edge in sorted(real_edges, key=lambda item: item["id"])],
+        "contributions": contributions,
+        "limitations": limitations,
+        "ignoredAddresses": ignored,
+        "summary": {
+            "edges": len(real_edges),
+            "contributions": len(contributions),
+            "degraded": len([row for row in contributions if row["degraded"]]),
+            "undetermined": len([row for row in contributions if row["positioning"] is None]),
+            "byLabel": by_label,
+        },
+    }
 
 
 # ---------- 报告 ----------
@@ -375,19 +519,22 @@ def render_findings_report(report):
     lines = [
         "## P7 证据图谱（结构性空白，规则式）",
         "",
-        "> 图谱 sha256：`%s`；R1/R2 为确定性规则，零 LLM 调用。" % report.get("graphSha256"),
+        "> 图谱 sha256：`%s`；R1–R4 均为确定性规则，零 LLM 调用。" % report.get("graphSha256"),
         "> 强匹配 = benchmark.testsAssumptions / 边 covers / 目标节点同一；"
         "弱匹配 = 文本相似度 ≥ %.2f，弱匹配一律标 degraded，需人工核对。"
         % float(report.get("threshold") or DEFAULT_SIMILARITY_THRESHOLD),
-        "> R3/R4 与 C1/C3 本批未实现，不得据此认定领域空白或贡献定位。",
+        "> 本段不自动写入 gap 实体；C1 的 LLM 描述与 gap 写入仍未实现，"
+        "不得据规则候选直接认定领域空白。",
         "",
-        "- 规则候选：%d 条（R1 %d / R2 %d）；其中降级 %d 条；已覆盖轨迹 %d 条。" % (
+        "- 规则候选：%d 条（R1 %d / R2 %d / R3 %d / R4 %d）；其中降级 %d 条；已覆盖轨迹 %d 条。" % (
             summary.get("findings", 0), (summary.get("byRule") or {}).get("R1", 0),
-            (summary.get("byRule") or {}).get("R2", 0), summary.get("degraded", 0),
+            (summary.get("byRule") or {}).get("R2", 0),
+            (summary.get("byRule") or {}).get("R3", 0),
+            (summary.get("byRule") or {}).get("R4", 0), summary.get("degraded", 0),
             summary.get("covered", 0)),
     ]
     if not report.get("findings"):
-        lines.append("- 本图谱未命中 R1/R2 候选；这不等于“没有结构空白”，只说明当前图谱边不足。")
+        lines.append("- 本图谱未命中 R1–R4 候选；这不等于“没有结构空白”，只说明当前图谱边不足。")
     else:
         lines += ["", "| 规则 | 区域类型 | 主体 | 对象 | 涉及边 | 降级 | 说明 |",
                   "| --- | --- | --- | --- | --- | --- | --- |"]
@@ -403,6 +550,43 @@ def render_findings_report(report):
             lines.append("- %s：%s → %s（边 %s，相似度 %s）" % (
                 item["rule"], item["subject"]["label"], item["target"]["label"],
                 ", ".join(item["edgeIds"]), item.get("similarity")))
+    lines.append("")
+    return lines
+
+
+def render_bipartite_report(document):
+    """渲染 C3 二部图；只呈现真实 contribution→limitation 边，未知状态如实留空。"""
+    if not isinstance(document, dict) or document.get("schema") != BIPARTITE_SCHEMA:
+        _fail("INVALID_GRAPH", "bipartite report is invalid")
+    summary = document.get("summary") or {}
+    by_label = summary.get("byLabel") or {}
+    lines = [
+        "## P7 贡献 × 局限二部图（C3）",
+        "",
+        "> 图谱 sha256：`%s`；只统计 contribution → limitation 的 addresses 边，"
+        "每条真实边保留 spanIds 供回指。" % document.get("graphSha256"),
+        "- 真实边：%d 条；incremental %d / novel-direction %d / ungrounded %d；"
+        "降级 %d 条；未判定 %d 条。" % (
+            summary.get("edges", 0), by_label.get("incremental", 0),
+            by_label.get("novel-direction", 0), by_label.get("ungrounded", 0),
+            summary.get("degraded", 0), summary.get("undetermined", 0)),
+    ]
+    if not document.get("contributions"):
+        lines.append("- 图谱中没有 contribution 节点，本段不产出定位结论。")
+    else:
+        lines += ["", "| 贡献 | 定位 | 连到的局限 | 边 | 降级 | 说明 |",
+                  "| --- | --- | --- | --- | --- | --- |"]
+        for row in document["contributions"]:
+            lines.append("| %s | %s | %s | %s | %s | %s |" % (
+                row["label"], row.get("positioning") or "未判定",
+                ", ".join(row.get("limitationIds") or []) or "无",
+                ", ".join(row.get("edgeIds") or []) or "无",
+                "是" if row.get("degraded") else "否", row.get("reason") or ""))
+    ignored = document.get("ignoredAddresses") or []
+    if ignored:
+        lines += ["", "### 未计入二部图的 addresses 边", ""]
+        for row in ignored:
+            lines.append("- %s：%s" % (row["edgeId"], row["reason"]))
     lines.append("")
     return lines
 
