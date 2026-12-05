@@ -43,7 +43,9 @@ class BridgeClient:
         record = self.store.accepted_result(task_id)
         if record:
             return record["payload"], record.get("usage") or {}
-        task = self.store.lease_task(task_id)
+        # 生产者只建任务，不占租约；租约必须由宿主侧 next_task 领取，
+        # 否则阶段退出后宿主在租约到期前会拿到 null（A6 实测缺陷 D-A6-01）。
+        task = self.store.get_task(task_id)
         if task.get("status") == "failed":
             raise BridgeTaskFailed(task_id, task.get("lastError") or "attempts exhausted")
         if task.get("status") == "expired":

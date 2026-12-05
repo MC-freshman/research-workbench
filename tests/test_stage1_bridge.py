@@ -125,6 +125,21 @@ class Stage1BridgeTests(unittest.TestCase):
         self.assertEqual(spans[0]["payload"]["quote"], QUOTE)
         self.assertEqual(spans[0]["payload"]["sourceSha256"], "a" * 64)
 
+    def test_pending_task_remains_queued_for_host(self):
+        self._start()
+        with self.assertRaises(BridgePending) as ctx:
+            stage1.run(self.project_id, "prompt injection", data_dir=self.data_dir,
+                       max_papers=1, use_llm=True, llm_mode="bridge",
+                       run_id=self.run_id, c1_searcher=_offline_searcher)
+        bridge = BridgeStore(self.data_dir, self.project_id, self.run_id)
+        task = bridge.get_task(ctx.exception.task_id)
+        self.assertEqual(task["status"], "queued")
+        self.assertIsNone(task["lease"])
+        leased = bridge.next_task()
+        self.assertEqual(leased["taskId"], ctx.exception.task_id)
+        self.assertEqual(leased["status"], "leased")
+        self.assertEqual(leased["attempts"], 1)
+
     def test_pending_is_not_swallowed_as_degradation(self):
         self._start()
         with self.assertRaises(BridgePending) as ctx:
