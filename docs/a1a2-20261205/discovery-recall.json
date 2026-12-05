@@ -1,0 +1,63 @@
+{
+ "mode": "run",
+ "topic": "FAILPLAN gate UNDECIDED silent fail-open",
+ "targets": 8,
+ "anchors": [
+  "SoK: Trust-Authorization Mismatch in LLM Agent Interactions",
+  "Agentic AI Security: Threats, Defenses, Evaluation, and Open Challenges",
+  "VibeGuard: A Security Gate Framework for AI-Generated Code",
+  "Controls That Cannot Fail: Silent No-Op Security Checks in Open-Source Authorization and AI-Agent Tooling"
+ ],
+ "candidate": {
+  "problemStatement": "在LLM智能体工具调用与沙箱边界上，研究一种基于FAILPLAN机制的静默失效开放安全门，以解决未决定状态下的安全风险。",
+  "searchQuery": "LLM agent tool invocation, sandbox boundary, FAILPLAN, silent fail-open, security gate",
+  "onTopic": true,
+  "vocabularySize": 39
+ },
+ "queries": [
+  "LLM智能体工具调用与沙箱边界存在未决定状态下的安全风险。",
+  "LLM agent"
+ ],
+ "llmCalls": 3,
+ "tokenCost": {
+  "prompt_tokens": 1357,
+  "completion_tokens": 617,
+  "total_tokens": 1974
+ },
+ "paths": {
+  "control_keyword": {
+   "detected": [],
+   "count": 0,
+   "recall": 0.0
+  },
+  "candidate_keyword": {
+   "detected": [],
+   "count": 0,
+   "recall": 0.0
+  },
+  "expanded_keyword": {
+   "detected": [],
+   "count": 0,
+   "recall": 0.0
+  },
+  "structured_anchors": {
+   "detected": [],
+   "count": 0,
+   "recall": 0.0
+  }
+ },
+ "structuredForms": [
+  "author-year",
+  "citation",
+  "identifier",
+  "title"
+ ],
+ "httpCounts": {
+  "open.bigmodel.cn": 3,
+  "api.openalex.org": 32,
+  "export.arxiv.org": 8,
+  "api.semanticscholar.org": 4
+ },
+ "totalHttp": 47,
+ "note": "回指能力（按目标标识直查）见 structured-recall.json 的 8/8，不计入发现召回。"
+}

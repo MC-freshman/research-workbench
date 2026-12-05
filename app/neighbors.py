@@ -349,9 +349,19 @@ def structured_lookup(reference, per_source=5, include_s2=True,
         "year": None,
         "forms": [],
         "sources": {},
+        "records": [],
         "found": False,
         "errors": [],
     }
+
+    def collect(form, source, rows):
+        for row in rows or []:
+            if not isinstance(row, dict):
+                continue
+            item = dict(row)
+            item["matchedForm"] = form
+            item["source"] = source
+            result["records"].append(item)
 
     def record(source, form, error, hit):
         row = result["sources"].setdefault(
@@ -383,6 +393,7 @@ def structured_lookup(reference, per_source=5, include_s2=True,
         record("openalex", "identifier", error, hit)
         if hit:
             adopt(work, "openalex")
+            collect("identifier", "openalex", [work])
     if arxiv_id:
         try:
             entry = arxiv.get_by_id(arxiv_id)
@@ -394,6 +405,7 @@ def structured_lookup(reference, per_source=5, include_s2=True,
         record("arxiv", "identifier", error, hit)
         if hit:
             adopt(entry, "arxiv")
+            collect("identifier", "arxiv", [entry])
     if include_s2 and (doi or arxiv_id):
         paper_id = ("DOI:" + doi) if doi else ("arXiv:" + arxiv_id)
         try:
@@ -406,6 +418,7 @@ def structured_lookup(reference, per_source=5, include_s2=True,
         record("semanticscholar", "identifier", error, hit)
         if hit:
             adopt(paper, "semanticscholar")
+            collect("identifier", "semanticscholar", [paper])
 
     # 标识直查没拿到标题时，退回引用自带标题（若有）做标题短语查询。
     canonical = result["canonicalTitle"] or title
@@ -416,8 +429,10 @@ def structured_lookup(reference, per_source=5, include_s2=True,
         except Exception as exc:  # noqa: BLE001
             works, error = [], exc
             result["errors"].append("openalex.title: %r" % (exc,))
-        hit = any(_same_record(row, doi, arxiv_id, canonical, "openalex") for row in works)
-        record("openalex", "title", error, hit)
+        matched = [row for row in works
+                   if _same_record(row, doi, arxiv_id, canonical, "openalex")]
+        record("openalex", "title", error, bool(matched))
+        collect("title", "openalex", matched)
         try:
             entries = arxiv.search_by_title(
                 canonical, max_results=per_source).get("entries") or []
@@ -425,8 +440,10 @@ def structured_lookup(reference, per_source=5, include_s2=True,
         except Exception as exc:  # noqa: BLE001
             entries, error = [], exc
             result["errors"].append("arxiv.title: %r" % (exc,))
-        hit = any(_same_record(row, doi, arxiv_id, canonical, "arxiv") for row in entries)
-        record("arxiv", "title", error, hit)
+        matched = [row for row in entries
+                   if _same_record(row, doi, arxiv_id, canonical, "arxiv")]
+        record("arxiv", "title", error, bool(matched))
+        collect("title", "arxiv", matched)
         if include_s2:
             try:
                 papers = semanticscholar.search_papers(
@@ -435,9 +452,10 @@ def structured_lookup(reference, per_source=5, include_s2=True,
             except Exception as exc:  # noqa: BLE001
                 papers, error = [], exc
                 result["errors"].append("semanticscholar.title: %r" % (exc,))
-            hit = any(_same_record(row, doi, arxiv_id, canonical, "semanticscholar")
-                      for row in papers)
-            record("semanticscholar", "title", error, hit)
+            matched = [row for row in papers
+                       if _same_record(row, doi, arxiv_id, canonical, "semanticscholar")]
+            record("semanticscholar", "title", error, bool(matched))
+            collect("title", "semanticscholar", matched)
 
     author = (result["authors"] or [""])[0]
     if include_author_year and author and result["year"]:
@@ -448,14 +466,60 @@ def structured_lookup(reference, per_source=5, include_s2=True,
         except Exception as exc:  # noqa: BLE001
             works, error = [], exc
             result["errors"].append("openalex.author-year: %r" % (exc,))
-        hit = any(_same_record(row, doi, arxiv_id, canonical, "openalex") for row in works)
-        record("openalex", "author-year", error, hit)
+        matched = [row for row in works
+                   if _same_record(row, doi, arxiv_id, canonical, "openalex")]
+        record("openalex", "author-year", error, bool(matched))
+        collect("author-year", "openalex", matched)
 
     result["forms"] = sorted({form for row in result["sources"].values()
                               for form in row["forms"]})
     result["found"] = any(form.get("hit") for row in result["sources"].values()
                           for form in row["forms"].values())
     return result
+
+
+def find_neighbors_structured(anchors, max_neighbors=8, citation_expansion=True,
+                              citation_limit=20, include_s2=False):
+    """结构化发现路径：锚点论文的标识/标题/作者+年份 + 一跳引文扩展。
+
+    不依赖主题关键词改写；每条结果标 matchedForm，便于与关键词路径分开计分。
+    """
+    records = []
+    for anchor in anchors or []:
+        lookup = structured_lookup(anchor, per_source=max_neighbors,
+                                   include_s2=include_s2)
+        records.extend(lookup.get("records") or [])
+        if not citation_expansion:
+            continue
+        doi = str(anchor.get("doi") or "").strip()
+        if not doi:
+            continue
+        try:
+            work = openalex.get_by_doi(doi)
+        except Exception:  # noqa: BLE001 - 引文扩展失败不阻断锚点检索
+            work = None
+        if not work or not work.get("id"):
+            continue
+        for function in (citation.forward_citations, citation.backward_references):
+            try:
+                works = function(work["id"], limit=citation_limit).get("works") or []
+            except Exception:  # noqa: BLE001
+                continue
+            for item in works:
+                row = _citation_record(item, work["id"])
+                row["matchedForm"] = "citation"
+                records.append(row)
+    neighbors = _dedup(records)
+    ordered = _rotate(neighbors, max_neighbors)
+    for index, row in enumerate(ordered, 1):
+        row["neighborId"] = "nb-%02d" % index
+    return {
+        "anchors": len(anchors or []),
+        "neighbors": ordered,
+        "insufficient": len(ordered) < 3,
+        "matchedForms": sorted({row.get("matchedForm") for row in records
+                                if row.get("matchedForm")}),
+    }
 
 
 def _rotate(records, max_neighbors):

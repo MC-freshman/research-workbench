@@ -129,6 +129,24 @@ def _fulltext_digests(store, project_id, neighbors, limit=3):
     return result
 
 
+def _candidate_anchors(store, project_id, limit=6):
+    """已入库论文作为候选生成的锚点（标题/年份/venue/DOI/关键词）。"""
+    rows = []
+    try:
+        papers = store.list_entities(project_id, "paper", limit=limit)
+    except Exception:  # noqa: BLE001 - 读不到论文时退回纯领域包锚定
+        return rows
+    for paper in papers:
+        payload = paper.get("payload") or {}
+        title = str(payload.get("title") or "").strip()
+        if not title:
+            continue
+        rows.append({"title": title, "year": payload.get("year"),
+                     "venue": payload.get("venue"), "doi": payload.get("doi"),
+                     "keywords": payload.get("keywords") or []})
+    return rows
+
+
 def _c1_established(gap):
     payload = (gap or {}).get("payload") if isinstance(gap, dict) else None
     payload = payload or (gap if isinstance(gap, dict) else {}) or {}
@@ -314,7 +332,9 @@ def run_stage2(project_id, gap_id=None, candidate_id=None, topic=None, max_neigh
     else:
         progress("生成候选…")
         candidate_payload, search_query, usage = build_candidate(
-            client_for("build_candidate"), gap, catalog)
+            client_for("build_candidate"), gap, catalog,
+            domain_document=domain.document,
+            anchors=_candidate_anchors(store, project_id))
         candidate_payload["gapId"] = gap["id"]
         _check(contracts, "candidate", candidate_payload)
         candidate = store.create_entity(project_id, "candidate", candidate_payload)
