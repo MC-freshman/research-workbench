@@ -737,10 +737,12 @@ def _graph_section(data_dir, project_id):
                 "- 已启用证据图谱，但%s；本段不产出任何空白结论。" % reason, ""]
     try:
         rules = graph_mod.compute_findings(document)
+        bipartite = graph_mod.contribution_limitation_bipartite(document)
     except graph_mod.GraphError as exc:
         return ["## P7 证据图谱（结构性空白，规则式）", "",
                 "- 证据图谱规则执行失败：%s；本段不产出任何空白结论。" % exc.message, ""]
-    return graph_mod.render_findings_report(rules)
+    return (graph_mod.render_findings_report(rules)
+            + graph_mod.render_bipartite_report(bipartite))
 
 
 def _report_markdown(project_id, gap, candidate, neighbor_result, diff, redteam, ccf_result,

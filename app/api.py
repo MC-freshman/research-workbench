@@ -158,10 +158,12 @@ class Api:
             return 200, self._read_graph(parts[1])
 
         if len(parts) == 4 and parts[0] == "projects" and parts[2] == "graph" \
-                and parts[3] == "rules":
+                and parts[3] in ("rules", "bipartite"):
             if method != "GET":
                 raise HttpError(405, "METHOD_NOT_ALLOWED", "use GET")
-            return 200, self._graph_rules(parts[1])
+            if parts[3] == "rules":
+                return 200, self._graph_rules(parts[1])
+            return 200, self._graph_bipartite(parts[1])
 
         if len(parts) == 3 and parts[0] == "projects" and parts[2] == "reports" and method == "GET":
             return 200, {"reports": self.store.list_reports(parts[1])}
@@ -285,6 +287,13 @@ class Api:
             raise HttpError(422, exc.code, exc.message) from exc
         return report
 
+    def _graph_bipartite(self, project_id):
+        graph_payload = self._read_graph(project_id)
+        try:
+            return graph_mod.contribution_limitation_bipartite(graph_payload["graph"])
+        except graph_mod.GraphError as exc:
+            raise HttpError(422, exc.code, exc.message) from exc
+
     # ---------- 证据链（只读） ----------
     def _claim_evidence(self, project_id, claim_id):
         claim = self.store.get_entity(project_id, "claim", claim_id)
@@ -332,7 +341,8 @@ class Api:
             if paper.get("peerReviewed") is False:
                 caveats.append("该论文未同行评审（预印本），不能作为正式同行评审证据。")
             if paper.get("ccfRank") == "unknown":
-                caveats.append("CCF 等级为 unknown（目录为种子子集），不代表达到任何 CCF 等级。")
+                caveats.append("CCF 等级为 unknown：未匹配本地 CCF seed 目录，"
+                               "不代表达到或低于任何 CCF 等级。")
         if source and source.get("trustTier") == "preprint":
             caveats.append("来源为预印本源，未经过同行评审。")
         return {"claim": {"id": claim["id"], **payload}, "paper": paper, "source": source,
