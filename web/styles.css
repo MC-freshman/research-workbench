@@ -154,7 +154,7 @@ body {
   align-items: start;
 }
 
-.sidebar { width: 260px; min-width: 0; }
+.sidebar { width: 260px; min-width: 0; transition: width 150ms ease, transform 150ms ease; }
 .inspector {
   width: 380px;
   min-width: 0;
@@ -165,7 +165,6 @@ body {
   top: 16px;
 }
 .inspector-title { font-size: 12px; font-weight: 600; color: var(--text-faint); margin: 0; letter-spacing: 0.5px; }
-.inspector .report-toc { position: static; max-height: none; }
 
 .panel {
   background: var(--panel);
@@ -411,7 +410,7 @@ button.mini { font-size: 11px; padding: 4px 8px; }
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.75;
   word-break: break-word;
   max-width: 76ch;

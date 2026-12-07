@@ -776,6 +776,12 @@
     const box = el("result");
     box.textContent = text;
     box.className = "result " + (ok ? "ok" : "err");
+    /* #result 位于项目面板内：失败一律用 toast 兜底，非项目视图下成功消息也用 toast 提示 */
+    if (!ok) {
+      toast(text, "err");
+    } else if (currentView !== "project") {
+      toast(text, "ok");
+    }
   }
 
   function parsePathTokens(path) {
@@ -1581,6 +1587,7 @@
   }
 
   async function openEntityOfType(entity) {
+    setView("project");
     if (state.type !== entity.type) {
       state.type = entity.type;
       renderTabs();
@@ -1591,7 +1598,7 @@
 
   async function confirmGap(gapId, decision) {
     const label = decision === "approve" ? "确认该空白进入验证" : "驳回该空白";
-    const note = window.prompt(label + "，可填写理由（留空直接确认）");
+    const note = window.prompt(label + "（" + gapId + "），可填写理由（留空直接确认）");
     if (note === null) return;
     try {
       const payload = await api("/api/projects/" + state.project.id + "/confirmations/gap", {
@@ -1608,7 +1615,7 @@
 
   async function confirmDecision(decisionId, verdict) {
     const labels = { proceed: "继续写作", revise: "改题", augment: "补实验", stop: "停止" };
-    const note = window.prompt("确认“" + labels[verdict] + "”？可填写理由（留空直接确认）");
+    const note = window.prompt("确认“" + labels[verdict] + "”（" + decisionId + "）？可填写理由（留空直接确认）");
     if (note === null) return;
     try {
       const payload = await api("/api/projects/" + state.project.id + "/confirmations/decision", {
@@ -1798,6 +1805,7 @@
   }
 
   async function openReport(name) {
+    setView("reports");
     const payload = await api("/api/projects/" + state.project.id + "/reports/" + encodeURIComponent(name));
     state.reportName = name;
     const view = el("report-view");
@@ -2588,10 +2596,12 @@
       box.classList.remove("sheet-open");
       box.classList.toggle("rail", Boolean(collapsed));
     }
-    try {
-      window.localStorage.setItem(RAIL_KEY, collapsed ? "1" : "0");
-    } catch (err) {
-      /* 存储被禁用时忽略 */
+    if (window.innerWidth > 768) {
+      try {
+        window.localStorage.setItem(RAIL_KEY, collapsed ? "1" : "0");
+      } catch (err) {
+        /* 存储被禁用时忽略 */
+      }
     }
     const btn = el("rail-toggle");
     if (btn) btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
@@ -2619,6 +2629,7 @@
   };
 
   function icon(name) {
+    if (!ICON_PATHS[name]) return document.createDocumentFragment();
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 16 16");
     svg.setAttribute("fill", "none");
@@ -2698,9 +2709,12 @@
       });
   }
 
+  let paletteOpener = null;
+
   function openPalette() {
     const box = el("palette");
     if (!box) return;
+    paletteOpener = document.activeElement;
     renderPalette("");
     box.hidden = false;
     const input = el("palette-input");
@@ -2713,6 +2727,10 @@
   function closePalette() {
     const box = el("palette");
     if (box) box.hidden = true;
+    if (paletteOpener && typeof paletteOpener.focus === "function") {
+      paletteOpener.focus();
+    }
+    paletteOpener = null;
   }
 
   /* ---------- 底部命令条（P4） ---------- */
@@ -2732,9 +2750,12 @@
       return;
     }
     if (action === "gap") {
-      const gap = (state.flow.gaps || [])[0];
+      const gap = (state.flow.gaps || []).find((row) => {
+        const status = (row.payload || {}).status;
+        return status !== "approved" && status !== "rejected";
+      });
       if (!gap) {
-        toast("暂无空白可确认", "err");
+        toast("没有待确认的空白", "err");
         return;
       }
       setView("flow");
@@ -2742,9 +2763,9 @@
       return;
     }
     if (action === "decision") {
-      const decision = (state.flow.decisions || [])[0];
+      const decision = (state.flow.decisions || []).find((row) => !(row.payload || {}).verdict);
       if (!decision) {
-        toast("暂无决策可确认", "err");
+        toast("没有待确认的决策", "err");
         return;
       }
       setView("flow");
@@ -2767,7 +2788,11 @@
         setRail(!sidebarCollapsed());
         return;
       }
-      if (key === "escape") closePalette();
+      if (key === "escape") {
+        closePalette();
+        const box = el("inspector");
+        if (box) box.classList.remove("open");
+      }
     });
   }
 
@@ -2902,7 +2927,11 @@
     hydrateIcons();
     bind();
     watchInspector();
-    applyViewFromHash();
+    try {
+      applyViewFromHash();
+    } catch (err) {
+      /* file:// 等场景下 replaceState 可能抛错，不能因此中断启动 */
+    }
     try {
       state.health = await api("/api/health");
       renderHealth();
