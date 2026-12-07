@@ -594,15 +594,16 @@
     items.forEach((item) => {
       const li = document.createElement("li");
       li.className = "toc-level-" + item.level;
-      const link = document.createElement("a");
-      link.href = "#" + item.id;
-      link.textContent = item.text;
-      link.addEventListener("click", (event) => {
-        event.preventDefault();
+      // 用 button 而不是 <a href="#id">：hash 路由把非视图 hash 一律拉回 #project，
+      // Ctrl/中键/新标签页打开目录条目会被带回项目视图（本次修复）。
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = item.text;
+      btn.addEventListener("click", () => {
         const target = document.getElementById(item.id);
         if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
       });
-      li.appendChild(link);
+      li.appendChild(btn);
       list.appendChild(li);
     });
     nav.appendChild(list);
@@ -2617,6 +2618,25 @@
     setRail(window.innerWidth <= 768 ? true : saved === "1");
   }
 
+  /* ---------- 断点变化（本次修复） ----------
+     原来 applyRail() 只在 boot() 跑一次，跨断点后 rail / sheet-open / localStorage
+     三者可能不一致；这里只在跨 768 / 1024 时重新对齐，连续拖动不打断当前状态。 */
+  let lastNarrow = null;
+  let lastOverlay = null;
+
+  function syncBreakpoints(force) {
+    const narrow = window.innerWidth <= 768;
+    const overlay = window.innerWidth <= INSPECTOR_OVERLAY_MAX;
+    if (force || lastNarrow === null || narrow !== lastNarrow) {
+      lastNarrow = narrow;
+      applyRail();
+    }
+    if (force || lastOverlay === null || overlay !== lastOverlay) {
+      lastOverlay = overlay;
+      reopenInspector();
+    }
+  }
+
   /* ---------- 内联 SVG 图标（P4） ---------- */
   const ICON_PATHS = {
     project: '<path d="M2 4.5h4l1.2 1.5H14v7H2z"/>',
@@ -2763,13 +2783,29 @@
       return;
     }
     if (action === "decision") {
-      const decision = (state.flow.decisions || []).find((row) => !(row.payload || {}).verdict);
-      if (!decision) {
-        toast("没有待确认的决策", "err");
+      // 契约里 decision.verdict 是必填 enum，没有 status/confirmed 之类的「待确认」字段；
+      // 唯一真实的人工确认证据是 approvals 里 by=user:workbench 的记录
+      // （后端 POST /confirmations/decision 写入）。判据与取值都按真实数据，不硬编码 verdict。
+      const decisions = state.flow.decisions || [];
+      const pending = decisions.find((row) => {
+        const payload = row.payload || {};
+        const approvals = Array.isArray(payload.approvals) ? payload.approvals : [];
+        return !approvals.some((item) => item && item.by === "user:workbench");
+      });
+      if (!pending) {
+        toast(decisions.length
+          ? "没有待确认的决策：现有 " + decisions.length +
+            " 条均已有工作台确认记录（approvals.by=user:workbench）"
+          : "没有决策记录，先运行阶段二", "err");
+        return;
+      }
+      const verdict = (pending.payload || {}).verdict;
+      if (!verdict) {
+        toast("当前契约无待确认态：decision.verdict 为必填，请到「流程 · 决策」列确认", "err");
         return;
       }
       setView("flow");
-      confirmDecision(decision.id, "proceed").catch((err) => showResult(err.message, false));
+      confirmDecision(pending.id, verdict).catch((err) => showResult(err.message, false));
     }
   }
 
@@ -2790,26 +2826,60 @@
       }
       if (key === "escape") {
         closePalette();
-        const box = el("inspector");
-        if (box) box.classList.remove("open");
+        dismissInspector();
       }
     });
   }
 
-  /* ---------- 检查器浮层同步（P2） ---------- */
+  /* ---------- 检查器浮层同步（P2） ----------
+     ≤1024px 时检查器是浮层。Esc 关闭后不能被 MutationObserver 立刻重算弹回，
+     所以用 inspectorDismissed 记住「用户已手动关闭」：
+     只有内容真的换了（新选中）或显式重开时才清除该标志。 */
+  const INSPECTOR_OVERLAY_MAX = 1024;
+  let inspectorDismissed = false;
+
+  function inspectorOverlayActive() {
+    return window.innerWidth <= INSPECTOR_OVERLAY_MAX;
+  }
+
+  function inspectorHasContent() {
+    const box = el("inspector");
+    if (!box) return false;
+    return [...box.children].some((node) => node.tagName !== "H2" && !node.hidden);
+  }
+
+  function applyInspectorOpen() {
+    const box = el("inspector");
+    if (!box) return;
+    box.classList.toggle("open", inspectorHasContent() && !inspectorDismissed);
+  }
+
+  function dismissInspector() {
+    if (!inspectorOverlayActive()) return;
+    inspectorDismissed = true;
+    applyInspectorOpen();
+  }
+
+  function reopenInspector() {
+    inspectorDismissed = false;
+    applyInspectorOpen();
+  }
+
   function watchInspector() {
     const box = el("inspector");
     if (!box || !window.MutationObserver) return;
-    const sync = () => {
-      const has = [...box.children].some((node) => node.tagName !== "H2" && !node.hidden);
-      box.classList.toggle("open", has);
-    };
-    new window.MutationObserver(sync).observe(box, {
+    new window.MutationObserver((records) => {
+      // 只有内容/可见性变化才算「新选中」；我们自己改的 box.class 不算
+      const contentChanged = records.some((record) =>
+        !(record.type === "attributes" && record.target === box && record.attributeName === "class"));
+      if (contentChanged) inspectorDismissed = false;
+      applyInspectorOpen();
+    }).observe(box, {
       attributes: true,
       childList: true,
       subtree: true,
     });
-    sync();
+    applyInspectorOpen();
   }
 
   function bind() {
@@ -2918,12 +2988,13 @@
       btn.addEventListener("click", () => runCommand(btn.dataset.command));
     });
     window.addEventListener("hashchange", applyViewFromHash);
+    window.addEventListener("resize", () => syncBreakpoints(false));
     bindKeys();
   }
 
   async function boot() {
     applyTheme();
-    applyRail();
+    syncBreakpoints(true);
     hydrateIcons();
     bind();
     watchInspector();

@@ -45,6 +45,7 @@
   --topbar-dim: #B8B7BC;
   --topbar-ok: #3FB950;
   --topbar-fail: #F85149;
+  --topbar-focus: #339CFF;
 
   /* 旧变量名保留为别名（两个主题块都要声明，否则继承的是 :root 已替换值） */
   --panel: var(--surface);
@@ -109,6 +110,7 @@ body.light {
   --topbar-dim: #d1d5db;
   --topbar-ok: #86efac;
   --topbar-fail: #fca5a5;
+  --topbar-focus: #93c5fd;
 
   --panel: var(--surface);
   --ink: var(--text);
@@ -119,6 +121,10 @@ body.light {
 
 /* 全站键盘焦点可见（改造前零焦点样式） */
 :focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+/* 顶栏底色在两个主题下都是深色（浅色主题 --bg-topbar #111827），
+   1px --accent(#1d4ed8) 落在其上只有 2.65:1，低于 WCAG 1.4.11 的 3:1；
+   顶栏内改用 --topbar-focus（浅色 #93c5fd = 9.84:1，深色 #339CFF = 5.93:1）并加粗到 2px。 */
+.topbar :focus-visible { outline: 2px solid var(--topbar-focus); outline-offset: 2px; }
 
 * { box-sizing: border-box; }
 
@@ -154,7 +160,13 @@ body {
   align-items: start;
 }
 
-.sidebar { width: 260px; min-width: 0; transition: width 150ms ease, transform 150ms ease; }
+/* 抽屉底色：≤768px 时 .sidebar 变成 fixed 浮层，没有底色会透出正文（本次修复） */
+.sidebar {
+  width: 260px;
+  min-width: 0;
+  background: var(--bg-sidebar);
+  transition: width 150ms ease, transform 150ms ease;
+}
 .inspector {
   width: 380px;
   min-width: 0;
@@ -410,7 +422,7 @@ button.mini { font-size: 11px; padding: 4px 8px; }
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
-  font-size: 14px;
+  font-size: var(--fs-body);
   line-height: 1.75;
   word-break: break-word;
   max-width: 76ch;
@@ -488,8 +500,19 @@ button.mini { font-size: 11px; padding: 4px 8px; }
 .report-toc li { margin: 4px 0; }
 .report-toc li.toc-level-3 { padding-left: 12px; }
 .report-toc li.toc-level-4 { padding-left: 24px; }
-.report-toc a { color: var(--ink); text-decoration: none; }
-.report-toc a:hover { color: var(--accent); }
+.report-toc button {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.report-toc button:hover { color: var(--accent); }
 
 /* 报告摘要卡 */
 .report-summary {
