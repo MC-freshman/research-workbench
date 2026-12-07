@@ -12,11 +12,22 @@
       <h1>科研研究工作台</h1>
       <span class="version" id="version">-</span>
     </div>
-    <div class="health" id="health">正在检查健康状态…</div>
+    <div class="topbar-actions">
+      <div class="health" id="health">正在检查健康状态…</div>
+      <button id="rail-toggle" class="ghost" type="button" data-icon="rail" aria-label="折叠或展开左栏" aria-expanded="true">左栏</button>
+      <button id="open-palette" class="ghost" type="button" data-icon="search" aria-label="打开命令面板">⌘K</button>
+      <button id="theme-toggle" class="ghost" type="button" data-icon="theme" aria-label="切换深色或浅色主题"><span class="btn-label">浅色</span></button>
+    </div>
   </header>
 
   <div class="layout">
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
+      <nav class="view-nav" id="view-nav" aria-label="视图导航">
+        <button type="button" class="view-nav-item" data-view="project" data-icon="project">项目</button>
+        <button type="button" class="view-nav-item" data-view="flow" data-icon="flow">流程</button>
+        <button type="button" class="view-nav-item" data-view="reports" data-icon="reports">报告</button>
+        <button type="button" class="view-nav-item" data-view="audit" data-icon="audit">审计</button>
+      </nav>
       <section class="panel">
         <h2>项目</h2>
         <ul id="project-list" class="project-list"></ul>
@@ -30,6 +41,10 @@
           <button type="submit">创建项目</button>
         </form>
         <p class="hint" id="domain-hint"></p>
+      </section>
+      <section class="panel" id="report-list-panel" hidden>
+        <h2>报告列表</h2>
+        <ul id="report-list" class="report-list"></ul>
       </section>
     </aside>
 
@@ -63,7 +78,6 @@
               <span class="meta" id="editor-status"></span>
             </div>
             <form id="entity-form" class="entity-form" autocomplete="off"></form>
-            <div id="evidence-panel" class="evidence-panel" hidden></div>
             <details id="raw-json" class="raw-json">
               <summary>原始 JSON（高级）</summary>
               <textarea id="editor" spellcheck="false" placeholder="表单内容会同步到这里；也可粘贴 JSON 后点「应用到表单」"></textarea>
@@ -120,12 +134,10 @@
           <button id="export-handoff">确认继续并导出论文交接包</button>
           <span class="meta" id="handoff-status"></span>
         </div>
-        <div id="handoff-card" class="result-card" hidden></div>
         <div class="toolbar">
           <button id="generate-outline">生成论文大纲</button>
           <span class="meta" id="outline-status"></span>
         </div>
-        <div id="outline-card" class="result-card" hidden></div>
       </section>
 
       <section class="panel" id="reports-panel" hidden>
@@ -134,11 +146,9 @@
           <button id="refresh-reports" class="secondary">刷新</button>
         </div>
         <div class="report-area">
-          <ul id="report-list" class="report-list"></ul>
           <article id="report-view" class="report-view">
             <p class="report-empty">选择左侧报告查看内容</p>
           </article>
-          <nav id="report-toc" class="report-toc" hidden></nav>
         </div>
       </section>
 
@@ -165,6 +175,31 @@
         <p class="hint">表单编辑默认开启，字段校验失败会标红；原始 JSON 收在「原始 JSON（高级）」里。阶段一/二需要 .env 中的智谱凭据联网；契约编辑、报告阅读与证据链查看可离线使用。</p>
       </section>
     </main>
+
+    <aside class="inspector" id="inspector" aria-label="检查器">
+      <h2 class="inspector-title">检查器</h2>
+      <nav id="report-toc" class="report-toc" hidden></nav>
+      <div id="evidence-panel" class="evidence-panel" hidden></div>
+      <div id="handoff-card" class="result-card" hidden></div>
+      <div id="outline-card" class="result-card" hidden></div>
+    </aside>
+  </div>
+
+  <div id="toast-host" class="toast-host" aria-live="polite"></div>
+
+  <div id="palette" class="palette" hidden>
+    <div class="palette-box" role="dialog" aria-modal="true" aria-label="命令面板">
+      <input id="palette-input" type="search" placeholder="跳转到项目、实体或报告" aria-label="命令面板输入">
+      <ul id="palette-list" class="palette-list"></ul>
+      <p class="hint">Esc 关闭</p>
+    </div>
+  </div>
+
+  <div id="command-bar" class="command-bar" hidden>
+    <button type="button" data-command="gap">确认空白</button>
+    <button type="button" data-command="decision">确认决策</button>
+    <button type="button" data-command="handoff">导出交接包</button>
+    <button type="button" data-command="outline">生成大纲</button>
   </div>
 
   <script src="/app.js"></script>

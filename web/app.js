@@ -986,23 +986,24 @@
   async function selectProject(projectId) {
     const project = await api("/api/projects/" + projectId);
     state.project = project;
+    try {
+      window.localStorage.setItem(PROJECT_KEY, project.id);
+    } catch (err) {
+      /* 存储被禁用时忽略 */
+    }
     renderProjects();
-    el("project-panel").hidden = false;
-    el("empty-panel").hidden = true;
+    showPanelsForProject();
     el("project-title").textContent = project.name;
     el("project-meta").textContent =
       domainText(project.domain) + " · 创建于 " + localTime(project.createdAt);
     el("project-meta").title = "项目编号 " + project.id;
     await refreshAll();
-    el("flow-panel").hidden = false;
-    el("reports-panel").hidden = false;
     resetReportView();
     hideEvidence();
     clearResultCard("handoff-card");
     clearResultCard("outline-card");
     await Promise.all([loadFlow(), loadReports()]);
     await loadFacets().catch((err) => setFacetStatus(err.message, false));
-    el("audit-panel").hidden = false;
     await loadAudit();
   }
 
@@ -2492,6 +2493,300 @@
     }
   }
 
+  /* ---------- 视图切换（P2） ---------- */
+  const VIEWS = ["project", "flow", "reports", "audit"];
+  const VIEW_PANEL = {
+    project: "project-panel",
+    flow: "flow-panel",
+    reports: "reports-panel",
+    audit: "audit-panel",
+  };
+  let currentView = "project";
+
+  function setView(view, opts) {
+    const pushHash = !opts || opts.pushHash !== false;
+    const target = VIEWS.includes(view) ? view : "project";
+    currentView = target;
+    const hasProject = Boolean(state.project);
+    VIEWS.forEach((name) => {
+      const panel = el(VIEW_PANEL[name]);
+      if (panel) panel.hidden = !(hasProject && name === target);
+    });
+    const empty = el("empty-panel");
+    if (empty) empty.hidden = hasProject;
+    document.querySelectorAll(".view-nav-item").forEach((btn) => {
+      const active = btn.dataset.view === target;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-current", active ? "page" : "false");
+    });
+    const listPanel = el("report-list-panel");
+    if (listPanel) listPanel.hidden = !hasProject;
+    const bar = el("command-bar");
+    if (bar) bar.hidden = !hasProject;
+    if (pushHash && window.location.hash !== "#" + target) {
+      window.location.hash = target;
+    }
+  }
+
+  function applyViewFromHash() {
+    const raw = (window.location.hash || "").replace(/^#/, "");
+    const target = VIEWS.includes(raw) ? raw : "project";
+    setView(target, { pushHash: false });
+    if (raw !== target) {
+      window.history.replaceState(null, "", "#" + target);
+    }
+  }
+
+  function showPanelsForProject() {
+    setView(currentView, { pushHash: false });
+  }
+
+  /* ---------- 主题（P2） ---------- */
+  const THEME_KEY = "rw-theme";
+  const PROJECT_KEY = "rw-project";
+
+  function setTheme(mode) {
+    const light = mode === "light";
+    document.body.classList.toggle("light", light);
+    try {
+      window.localStorage.setItem(THEME_KEY, light ? "light" : "dark");
+    } catch (err) {
+      /* 存储被禁用时忽略 */
+    }
+    const btn = el("theme-toggle");
+    const label = btn ? btn.querySelector(".btn-label") : null;
+    if (label) label.textContent = light ? "深色" : "浅色";
+  }
+
+  function applyTheme() {
+    let mode = "dark";
+    try {
+      mode = window.localStorage.getItem(THEME_KEY) || "dark";
+    } catch (err) {
+      mode = "dark";
+    }
+    setTheme(mode === "light" ? "light" : "dark");
+  }
+
+  /* ---------- 左栏折叠与移动端抽屉（P2） ---------- */
+  const RAIL_KEY = "rw-rail";
+
+  function sidebarCollapsed() {
+    const box = el("sidebar");
+    if (!box) return false;
+    if (window.innerWidth <= 768) return !box.classList.contains("sheet-open");
+    return box.classList.contains("rail");
+  }
+
+  function setRail(collapsed) {
+    const box = el("sidebar");
+    if (!box) return;
+    if (window.innerWidth <= 768) {
+      box.classList.remove("rail");
+      box.classList.toggle("sheet-open", !collapsed);
+    } else {
+      box.classList.remove("sheet-open");
+      box.classList.toggle("rail", Boolean(collapsed));
+    }
+    try {
+      window.localStorage.setItem(RAIL_KEY, collapsed ? "1" : "0");
+    } catch (err) {
+      /* 存储被禁用时忽略 */
+    }
+    const btn = el("rail-toggle");
+    if (btn) btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  }
+
+  function applyRail() {
+    let saved = "0";
+    try {
+      saved = window.localStorage.getItem(RAIL_KEY) || "0";
+    } catch (err) {
+      saved = "0";
+    }
+    setRail(window.innerWidth <= 768 ? true : saved === "1");
+  }
+
+  /* ---------- 内联 SVG 图标（P4） ---------- */
+  const ICON_PATHS = {
+    project: '<path d="M2 4.5h4l1.2 1.5H14v7H2z"/>',
+    flow: '<path d="M2 4h9M9 2l2 2-2 2M14 12H5M7 10l-2 2 2 2"/>',
+    reports: '<path d="M4 2h6l3 3v9H4z"/><path d="M10 2v3h3"/>',
+    audit: '<path d="M3 4h10M3 8h10M3 12h6"/>',
+    search: '<circle cx="7" cy="7" r="4"/><path d="M10.5 10.5L14 14"/>',
+    theme: '<circle cx="8" cy="8" r="3.5"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/>',
+    rail: '<path d="M2 3h12v10H2z"/><path d="M6 3v10"/>',
+  };
+
+  function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.4");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = ICON_PATHS[name] || "";
+    return svg;
+  }
+
+  function hydrateIcons(root) {
+    (root || document).querySelectorAll("[data-icon]").forEach((node) => {
+      if (node.dataset.iconReady === "1") return;
+      node.insertBefore(icon(node.dataset.icon), node.firstChild);
+      node.dataset.iconReady = "1";
+    });
+  }
+
+  /* ---------- toast（P4） ---------- */
+  function toast(message, kind) {
+    const host = el("toast-host");
+    if (!host) return;
+    const node = document.createElement("div");
+    node.className = "toast " + (kind || "info");
+    node.setAttribute("role", kind === "err" ? "alert" : "status");
+    node.textContent = String(message == null ? "" : message);
+    host.appendChild(node);
+    window.setTimeout(() => node.classList.add("out"), 3600);
+    window.setTimeout(() => {
+      if (node.parentNode) node.parentNode.removeChild(node);
+    }, 4200);
+  }
+
+  /* ---------- ⌘K 命令面板（P4） ---------- */
+  function paletteEntries() {
+    const rows = [];
+    state.projects.forEach((project) => {
+      rows.push({ label: "项目 · " + project.name, run: () => selectProject(project.id) });
+    });
+    state.entities.forEach((entity) => {
+      const payload = entity.payload || entity;
+      const text = payload.title || payload.text || payload.statement ||
+        payload.problemStatement || payload.quote || entity.id;
+      rows.push({
+        label: "实体 · " + String(text).slice(0, 60),
+        run: () => openEntityOfType(entity),
+      });
+    });
+    state.reports.filter((report) => /\.md$/i.test(report.name)).forEach((report) => {
+      rows.push({ label: "报告 · " + report.name, run: () => openReport(report.name) });
+    });
+    return rows;
+  }
+
+  function renderPalette(query) {
+    const list = el("palette-list");
+    if (!list) return;
+    list.textContent = "";
+    const needle = String(query || "").trim().toLowerCase();
+    paletteEntries()
+      .filter((row) => !needle || row.label.toLowerCase().includes(needle))
+      .slice(0, 40)
+      .forEach((row) => {
+        const item = document.createElement("li");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "palette-item";
+        btn.textContent = row.label;
+        btn.addEventListener("click", () => {
+          closePalette();
+          Promise.resolve(row.run()).catch((err) => showResult(err.message, false));
+        });
+        item.appendChild(btn);
+        list.appendChild(item);
+      });
+  }
+
+  function openPalette() {
+    const box = el("palette");
+    if (!box) return;
+    renderPalette("");
+    box.hidden = false;
+    const input = el("palette-input");
+    if (input) {
+      input.value = "";
+      input.focus();
+    }
+  }
+
+  function closePalette() {
+    const box = el("palette");
+    if (box) box.hidden = true;
+  }
+
+  /* ---------- 底部命令条（P4） ---------- */
+  function runCommand(action) {
+    if (!state.project) {
+      toast("请先选择或创建项目", "err");
+      return;
+    }
+    if (action === "handoff") {
+      const handoff = el("export-handoff");
+      if (handoff) handoff.click();
+      return;
+    }
+    if (action === "outline") {
+      const outline = el("generate-outline");
+      if (outline) outline.click();
+      return;
+    }
+    if (action === "gap") {
+      const gap = (state.flow.gaps || [])[0];
+      if (!gap) {
+        toast("暂无空白可确认", "err");
+        return;
+      }
+      setView("flow");
+      confirmGap(gap.id, "approve").catch((err) => showResult(err.message, false));
+      return;
+    }
+    if (action === "decision") {
+      const decision = (state.flow.decisions || [])[0];
+      if (!decision) {
+        toast("暂无决策可确认", "err");
+        return;
+      }
+      setView("flow");
+      confirmDecision(decision.id, "proceed").catch((err) => showResult(err.message, false));
+    }
+  }
+
+  /* ---------- 快捷键（P4） ---------- */
+  function bindKeys() {
+    document.addEventListener("keydown", (event) => {
+      const key = String(event.key || "").toLowerCase();
+      const meta = event.metaKey || event.ctrlKey;
+      if (meta && key === "k") {
+        event.preventDefault();
+        openPalette();
+        return;
+      }
+      if (meta && key === "b") {
+        event.preventDefault();
+        setRail(!sidebarCollapsed());
+        return;
+      }
+      if (key === "escape") closePalette();
+    });
+  }
+
+  /* ---------- 检查器浮层同步（P2） ---------- */
+  function watchInspector() {
+    const box = el("inspector");
+    if (!box || !window.MutationObserver) return;
+    const sync = () => {
+      const has = [...box.children].some((node) => node.tagName !== "H2" && !node.hidden);
+      box.classList.toggle("open", has);
+    };
+    new window.MutationObserver(sync).observe(box, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+    });
+    sync();
+  }
+
   function bind() {
     el("create-form").addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -2509,7 +2804,8 @@
         await loadProjects();
         await selectProject(project.id);
       } catch (err) {
-        window.alert("创建失败：" + err.message);
+        toast("创建失败：" + err.message, "err");
+        showResult("创建失败：" + err.message, false);
       }
     });
     el("entity-form").addEventListener("submit", (event) => event.preventDefault());
@@ -2575,10 +2871,38 @@
     el("recombine-candidate").addEventListener("click", recombineCandidate);
     el("export-handoff").addEventListener("click", exportHandoff);
     el("generate-outline").addEventListener("click", generateOutline);
+    document.querySelectorAll(".view-nav-item").forEach((btn) => {
+      btn.addEventListener("click", () => setView(btn.dataset.view));
+    });
+    el("rail-toggle").addEventListener("click", () => setRail(!sidebarCollapsed()));
+    el("theme-toggle").addEventListener("click", () => {
+      setTheme(document.body.classList.contains("light") ? "dark" : "light");
+    });
+    el("open-palette").addEventListener("click", openPalette);
+    const paletteInput = el("palette-input");
+    if (paletteInput) {
+      paletteInput.addEventListener("input", (event) => renderPalette(event.target.value));
+    }
+    const paletteBox = el("palette");
+    if (paletteBox) {
+      paletteBox.addEventListener("click", (event) => {
+        if (event.target === paletteBox) closePalette();
+      });
+    }
+    document.querySelectorAll("#command-bar [data-command]").forEach((btn) => {
+      btn.addEventListener("click", () => runCommand(btn.dataset.command));
+    });
+    window.addEventListener("hashchange", applyViewFromHash);
+    bindKeys();
   }
 
   async function boot() {
+    applyTheme();
+    applyRail();
+    hydrateIcons();
     bind();
+    watchInspector();
+    applyViewFromHash();
     try {
       state.health = await api("/api/health");
       renderHealth();
@@ -2590,6 +2914,15 @@
       await schemaFor(state.type);
       renderForm();
       await loadProjects();
+      let savedProject = null;
+      try {
+        savedProject = window.localStorage.getItem(PROJECT_KEY);
+      } catch (err) {
+        savedProject = null;
+      }
+      if (savedProject && state.projects.some((row) => row.id === savedProject)) {
+        await selectProject(savedProject).catch(() => {});
+      }
     } catch (err) {
       el("health").textContent = "启动失败：" + err.message;
       el("health").className = "health fail";
