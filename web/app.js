@@ -448,9 +448,13 @@
       return "\u0000C" + (codes.length - 1) + "\u0000";
     });
     text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) =>
-      '<a href="' + escapeHtml(safeUrl(url)) +
-      '" target="_blank" rel="noopener noreferrer">' + label + "</a>");
+    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
+      const safe = safeUrl(url);
+      if (safe === "#") return label; /* 相对路径 / 不安全协议：降级成纯文字，不弹新标签页 */
+      const external = /^https?:\/\//i.test(safe);
+      return '<a href="' + escapeHtml(safe) + '"' +
+        (external ? ' target="_blank" rel="noopener noreferrer"' : "") + ">" + label + "</a>";
+    });
     text = text.replace(/\u0000C(\d+)\u0000/g,
       (_, index) => "<code>" + (codes[Number(index)] || "") + "</code>");
     return text;
@@ -777,11 +781,9 @@
     const box = el("result");
     box.textContent = text;
     box.className = "result " + (ok ? "ok" : "err");
-    /* #result 位于项目面板内：失败一律用 toast 兜底，非项目视图下成功消息也用 toast 提示 */
-    if (!ok) {
-      toast(text, "err");
-    } else if (currentView !== "project") {
-      toast(text, "ok");
+    /* #result 位于项目面板内：只在它不可见（非项目视图）时用 toast 兜底，避免同一句出现两次 */
+    if (currentView !== "project") {
+      toast(text, ok ? "ok" : "err");
     }
   }
 
@@ -2537,13 +2539,20 @@
     }
   }
 
-  function applyViewFromHash() {
+  function applyViewFromHash(initial) {
     const raw = (window.location.hash || "").replace(/^#/, "");
-    const target = VIEWS.includes(raw) ? raw : "project";
-    setView(target, { pushHash: false });
-    if (raw !== target) {
-      window.history.replaceState(null, "", "#" + target);
+    if (!VIEWS.includes(raw)) {
+      /* 报告内锚点 / 相对链接：不改视图、不改写 URL（只有启动时才把未知 hash 归一到项目视图） */
+      if (initial !== true) return;
+      setView("project", { pushHash: false });
+      try {
+        window.history.replaceState(null, "", "#project");
+      } catch (err) {
+        /* file:// 等场景下 replaceState 可能抛错，不能因此中断启动 */
+      }
+      return;
     }
+    setView(raw, { pushHash: false });
   }
 
   function showPanelsForProject() {
@@ -2674,6 +2683,7 @@
   function toast(message, kind) {
     const host = el("toast-host");
     if (!host) return;
+    while (host.children.length >= 4) host.removeChild(host.firstChild);
     const node = document.createElement("div");
     node.className = "toast " + (kind || "info");
     node.setAttribute("role", kind === "err" ? "alert" : "status");
@@ -2999,7 +3009,7 @@
     bind();
     watchInspector();
     try {
-      applyViewFromHash();
+      applyViewFromHash(true);
     } catch (err) {
       /* file:// 等场景下 replaceState 可能抛错，不能因此中断启动 */
     }

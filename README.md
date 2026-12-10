@@ -392,7 +392,7 @@ stage2.py    阶段二 CLI
 .\.venv\Scripts\python tests\acceptance_m5.py
 ```
 
-当前读数：单元测试 **362 OK（skipped=1）**（真实 WSL 隔离用例默认跳过，设 `RESEARCH_TEST_WSL=1` 才跑）；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**，全 0 fail。
+当前读数：单元测试 **362 OK（skipped=1）**（真实 WSL 隔离用例默认跳过，设 `RESEARCH_TEST_WSL=1` 才跑；等价口径：`pytest -q` 报 361 passed / 1 skipped，同一套 362 例，2026-12-09 实跑复核）；acceptance_m1/m3/m4/m5 分别 **14/14、15/15、13/13、8/8**，全 0 fail。
 
 ## 当前状态（2026-12-05）
 

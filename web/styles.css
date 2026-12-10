@@ -42,6 +42,8 @@
   --on-accent: #101011;
   --on-success: #101011;
   --topbar-text: #E6E6E6;
+  --topbar-hover: #2A2A2C;
+  --scrim: rgba(0, 0, 0, 0.45);
   --topbar-dim: #B8B7BC;
   --topbar-ok: #3FB950;
   --topbar-fail: #F85149;
@@ -107,6 +109,8 @@ body.light {
   --on-accent: #ffffff;
   --on-success: #ffffff;
   --topbar-text: #f9fafb;
+  --topbar-hover: #1f2937;
+  --scrim: rgba(0, 0, 0, 0.45);
   --topbar-dim: #d1d5db;
   --topbar-ok: #86efac;
   --topbar-fail: #fca5a5;
@@ -139,7 +143,11 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 20px;
+  padding: 0 20px;
+  height: 48px;
+  position: sticky;
+  top: 0;
+  z-index: 35;
   background: var(--bg-topbar);
   color: var(--topbar-text);
 }
@@ -176,7 +184,7 @@ body {
   position: sticky;
   top: 16px;
 }
-.inspector-title { font-size: 12px; font-weight: 600; color: var(--text-faint); margin: 0; letter-spacing: 0.5px; }
+.inspector-title { font-size: 12px; font-weight: 600; color: var(--text-muted); margin: 0; letter-spacing: 0.5px; }
 
 .panel {
   background: var(--panel);
@@ -569,10 +577,11 @@ button.mini { font-size: 11px; padding: 4px 8px; }
     overflow: auto;
     z-index: 30;
     transform: translateX(-100%);
+    visibility: hidden;
     transition: transform 150ms ease;
     box-shadow: var(--shadow-overlay);
   }
-  .sidebar.sheet-open { transform: none; }
+  .sidebar.sheet-open { transform: none; visibility: visible; }
 }
 
 /* ---------- 表单编辑器 ---------- */
@@ -762,7 +771,7 @@ button.ghost {
   padding: 5px 10px;
   font-size: 12px;
 }
-button.ghost:hover { background: var(--surface-hover); }
+button.ghost:hover { background: var(--topbar-hover); }
 button.ghost svg, .view-nav-item svg, .palette-item svg { width: 16px; height: 16px; flex: none; }
 
 /* ---------- 左栏视图导航与折叠轨（P2） ---------- */
@@ -820,7 +829,7 @@ button.ghost svg, .view-nav-item svg, .palette-item svg { width: 16px; height: 1
 .palette {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--scrim);
   display: flex;
   align-items: flex-start;
   justify-content: center;
